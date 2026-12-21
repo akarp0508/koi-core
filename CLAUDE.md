@@ -2,7 +2,14 @@
 
 ## Status
 
-Planning phase: the work is markdown in `docs/planning/`. Don't write code until the plan for that piece is agreed. Only write into the docs what the user has agreed; open ideas stay in chat. Build one piece at a time.
+Building piece by piece, guided by the plan in `docs/planning/`. Don't write code for a piece until its plan is agreed with the user. Only write into the docs what the user has agreed; open ideas stay in chat. Build one piece at a time.
+
+## Commands
+
+- `npm run build`: compile to `dist/` (git-ignored, but listed under `files` in `package.json`, so installs from git carry it).
+- `npm test`: run the Vitest tests in `test/`.
+
+Layout: `src/core/` is plain logic with no React, `src/react/` holds the hooks, and `src/index.ts` exports both.
 
 ## What it is
 
