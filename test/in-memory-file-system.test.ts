@@ -68,3 +68,22 @@ describe("InMemoryFileSystem", () => {
     expect(await fs.readText("tasks/a.json")).toBe("x");
   });
 });
+
+describe("InMemoryFileSystem.rename", () => {
+  test("moves a file and replaces an existing target, keeping the modified time", async () => {
+    let time = 1000;
+    const fs = new InMemoryFileSystem(() => time);
+    await fs.writeText("new.tmp", "new");
+    time = 2000;
+    await fs.writeText("a.json", "old");
+    await fs.rename("new.tmp", "a.json");
+    expect(await fs.readText("a.json")).toBe("new");
+    expect(await fs.exists("new.tmp")).toBe(false);
+    expect((await fs.list("")).find((entry) => entry.name === "a.json")?.modified).toBe(1000);
+  });
+
+  test("renaming a missing file throws FileNotFoundError", async () => {
+    const fs = new InMemoryFileSystem();
+    await expect(fs.rename("nope", "b")).rejects.toBeInstanceOf(FileNotFoundError);
+  });
+});

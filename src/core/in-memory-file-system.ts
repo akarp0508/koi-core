@@ -62,4 +62,12 @@ export class InMemoryFileSystem implements FileSystem {
   async exists(path: string): Promise<boolean> {
     return this.files.has(path) || this.folders.has(path);
   }
+
+  async rename(from: string, to: string): Promise<void> {
+    const file = this.files.get(from);
+    if (!file) throw new FileNotFoundError(from);
+    await this.makeFolder(parentOf(to));
+    this.files.delete(from);
+    this.files.set(to, file); // a rename keeps the modified time, like a real file system
+  }
 }

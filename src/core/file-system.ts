@@ -26,6 +26,8 @@ export interface FileSystem {
   makeFolder(path: string): Promise<void>;
   /** True for an existing file or folder. */
   exists(path: string): Promise<boolean>;
+  /** Moves a file, replacing the target if it exists. Throws FileNotFoundError if `from` is missing. */
+  rename(from: string, to: string): Promise<void>;
 }
 
 export class FileNotFoundError extends Error {
