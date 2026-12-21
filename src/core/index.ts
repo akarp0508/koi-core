@@ -1,2 +1,3 @@
 // Plain logic with no React: vault, store, live updates.
-export {};
+export * from "./file-system.js";
+export * from "./in-memory-file-system.js";

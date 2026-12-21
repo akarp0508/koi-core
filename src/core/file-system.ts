@@ -1,0 +1,36 @@
+// The small set of file operations the stores need. Desktop and Android each
+// implement it, and tests use InMemoryFileSystem.
+//
+// Paths are plain strings inside the vault, written with "/" and no leading
+// slash, e.g. "tasks/abc.json". The empty string "" is the vault root.
+
+export type EntryKind = "file" | "folder";
+
+export interface FileEntry {
+  name: string;
+  kind: EntryKind;
+  /** Last modified time, in milliseconds since 1970 (what Date.now() returns). */
+  modified: number;
+}
+
+export interface FileSystem {
+  /** The direct children of a folder. Throws FileNotFoundError if it doesn't exist. */
+  list(folder: string): Promise<FileEntry[]>;
+  /** Throws FileNotFoundError if the file doesn't exist. */
+  readText(path: string): Promise<string>;
+  /** Creates the file (and any missing parent folders) or replaces its content. */
+  writeText(path: string, text: string): Promise<void>;
+  /** Deletes a file. Does nothing if it is already gone. */
+  remove(path: string): Promise<void>;
+  /** Creates a folder and any missing parents. Does nothing if it exists. */
+  makeFolder(path: string): Promise<void>;
+  /** True for an existing file or folder. */
+  exists(path: string): Promise<boolean>;
+}
+
+export class FileNotFoundError extends Error {
+  constructor(path: string) {
+    super(`Not found: "${path}"`);
+    this.name = "FileNotFoundError";
+  }
+}
