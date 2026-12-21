@@ -3,3 +3,5 @@ export * from "./file-system.js";
 export * from "./in-memory-file-system.js";
 export * from "./record-collection.js";
 export * from "./live-records.js";
+export * from "./scoped-file-system.js";
+export * from "./vault.js";
