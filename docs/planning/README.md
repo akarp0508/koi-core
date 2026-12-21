@@ -21,12 +21,11 @@ Only what the user has agreed. Built up step by step.
 - **The app also lists the fields of its records.** koi-core skips a broken file (e.g. a task missing its title), keeps the rest working and reports which file is wrong.
 - **TypeScript only, no Rust of our own.** On desktop koi-core calls Tauri's official plugins (files, folder dialog, settings). On Android the official dialog cannot pick folders (tested), so koi-core uses the community plugin `tauri-plugin-android-fs` (npm: `tauri-plugin-android-fs-api`), which wraps Android's folder picker. Each app only adds one line to register it. Its API changes often, so the version is pinned.
 - **Android vault folder, tested on a real phone (Android 16):** the user picks the folder, the app asks Android to remember it, and after a restart it still reads and writes it without asking again. Hidden entries such as `.koicenter` show up in listings. There is no folder-watch call, so live updates on Android work by re-reading the folder listing (checked every few seconds while the app is open).
-- **Two packages in one repo:** a core package with no React in it (vault, store, live updates), and a small React package with hooks (e.g. one that gives a component the live list of a collection and re-renders when a file changes).
-- **Apps install koi-core as a git dependency** (from the GitHub repo). Where releases live later (a registry or not) is decided when needed.
+- **One package, React included.** koi-core is for React apps, so it has a single entry point with the vault, store and live updates, plus React hooks (e.g. one that gives a component the live list of a collection and re-renders when a file changes). React is a peer dependency (the app supplies it). Inside the repo the plain logic stays in its own folder, separate from the hooks.
+- **Apps install koi-core as a git dependency** (from the GitHub repo). Where releases live later (a registry or not) is decided when needed. Tested with npm: the package builds itself on install (a `prepare` script), the build output stays git-ignored but must be listed under `"files": ["dist"]` in `package.json`, or npm drops it and the install contains no code. npm prints a warning that the install script isn't approved, but the build still runs. `npm update` picks up new commits.
 - **No local index in the first version.** The app reads its files once, keeps them in memory and updates on file changes. An index can be added later if it gets slow.
 
 ## Open
 
 - How koi-core hides the difference between desktop and Android folder access behind one interface, so apps don't care which platform they run on.
 - Whether polling every few seconds is fast enough and cheap enough on Android (battery), and what happens with thousands of files.
-- How a git dependency works when one repo holds two packages and they must be built on install. This needs a small test before we rely on it.
