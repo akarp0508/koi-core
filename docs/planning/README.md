@@ -19,12 +19,14 @@ Only what the user has agreed. Built up step by step.
 - **Documents are a third kind of data:** one Markdown (`.md`) file per document, with a small header block of fields (front matter, e.g. title, tags, date) between `---` markers.
 - **Collections are declared in the app's code.** At startup the app passes a list like `{ name: "tasks", kind: "records" }`. Each collection is one folder in the vault.
 - **The app also lists the fields of its records.** koi-core skips a broken file (e.g. a task missing its title), keeps the rest working and reports which file is wrong.
-- **TypeScript only at first.** koi-core has no Rust of its own and calls Tauri's official plugins (files, folder dialog, settings). Own Rust is added only if a small Android test shows those plugins aren't enough.
+- **TypeScript only, no Rust of our own.** On desktop koi-core calls Tauri's official plugins (files, folder dialog, settings). On Android the official dialog cannot pick folders (tested), so koi-core uses the community plugin `tauri-plugin-android-fs` (npm: `tauri-plugin-android-fs-api`), which wraps Android's folder picker. Each app only adds one line to register it. Its API changes often, so the version is pinned.
+- **Android vault folder, tested on a real phone (Android 16):** the user picks the folder, the app asks Android to remember it, and after a restart it still reads and writes it without asking again. Hidden entries such as `.koicenter` show up in listings. There is no folder-watch call, so live updates on Android work by re-reading the folder listing (checked every few seconds while the app is open).
 - **Two packages in one repo:** a core package with no React in it (vault, store, live updates), and a small React package with hooks (e.g. one that gives a component the live list of a collection and re-renders when a file changes).
 - **Apps install koi-core as a git dependency** (from the GitHub repo). Where releases live later (a registry or not) is decided when needed.
 - **No local index in the first version.** The app reads its files once, keeps them in memory and updates on file changes. An index can be added later if it gets slow.
 
 ## Open
 
-- How choosing and reading the vault folder works on Android (it handles folders differently from desktop), and whether file watching works there.
+- How koi-core hides the difference between desktop and Android folder access behind one interface, so apps don't care which platform they run on.
+- Whether polling every few seconds is fast enough and cheap enough on Android (battery), and what happens with thousands of files.
 - How a git dependency works when one repo holds two packages and they must be built on install. This needs a small test before we rely on it.
