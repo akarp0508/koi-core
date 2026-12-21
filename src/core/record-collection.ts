@@ -10,6 +10,15 @@ export interface RecordProblem {
   reason: string;
 }
 
+/** A record file found in the folder, with its modified time. */
+export interface RecordFile {
+  id: string;
+  modified: number;
+}
+
+/** What reading one file gives: the record, or what is wrong with the file. */
+export type ReadResult<T> = { record: StoredRecord<T> } | { problem: RecordProblem };
+
 export interface LoadedRecords<T> {
   records: StoredRecord<T>[];
   problems: RecordProblem[];
@@ -55,25 +64,42 @@ export class RecordCollection<T extends object> {
     }
   }
 
-  /** All records, plus the files that were skipped because they are broken. */
-  async list(): Promise<LoadedRecords<T>> {
-    const result: LoadedRecords<T> = { records: [], problems: [] };
+  /** The id and modified time of every record file, without reading the files. */
+  async listFiles(): Promise<RecordFile[]> {
     let entries;
     try {
       entries = await this.fileSystem.list(this.folder);
     } catch (error) {
-      if (error instanceof FileNotFoundError) return result; // nothing saved yet
+      if (error instanceof FileNotFoundError) return []; // nothing saved yet
       throw error;
     }
+    const files: RecordFile[] = [];
     for (const entry of entries) {
       // Only "<id>.json": this also skips leftover "<id>.json.tmp" files from an interrupted save.
       if (entry.kind !== "file" || !entry.name.endsWith(".json")) continue;
-      const id = entry.name.slice(0, -".json".length);
-      try {
-        result.records.push({ id, ...(await this.load(id)) });
-      } catch (error) {
-        result.problems.push({ file: this.pathOf(id), reason: (error as Error).message });
-      }
+      files.push({ id: entry.name.slice(0, -".json".length), modified: entry.modified });
+    }
+    return files;
+  }
+
+  /** Reads one record file. Gives the record or what is wrong with the file; undefined if it is gone. */
+  async read(id: string): Promise<ReadResult<T> | undefined> {
+    try {
+      return { record: { id, ...(await this.load(id)) } };
+    } catch (error) {
+      if (error instanceof FileNotFoundError) return undefined;
+      return { problem: { file: this.pathOf(id), reason: (error as Error).message } };
+    }
+  }
+
+  /** All records, plus the files that were skipped because they are broken. */
+  async list(): Promise<LoadedRecords<T>> {
+    const result: LoadedRecords<T> = { records: [], problems: [] };
+    for (const { id } of await this.listFiles()) {
+      const read = await this.read(id);
+      if (!read) continue; // deleted while we were listing
+      if ("record" in read) result.records.push(read.record);
+      else result.problems.push(read.problem);
     }
     return result;
   }

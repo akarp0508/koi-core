@@ -30,6 +30,8 @@ Only what the user has agreed. Built up step by step.
 - **Record content:** a record file holds only the app's fields (e.g. `{ "title": "Buy milk", "done": false }`). The id is the file name and is not repeated inside.
 - **Changing a record** passes only the fields to change (`update(id, { done: true })` keeps the title).
 - **Broken files are returned, not hidden:** loading a collection gives `{ records, problems }`, where each problem names the file and what is wrong (e.g. "tasks/abc.json: title is missing").
+- **Live updates use polling on every platform:** every few seconds the app lists the folder and compares file names and modified times with what it saw last time, and re-reads only the changed files. It needs nothing beyond the `FileSystem` interface, so desktop and Android behave the same and it is testable with the in-memory fake.
+- **A separate live layer sits on top of `RecordCollection`:** it keeps the records in memory, polls for changes and tells listeners when something changed. `RecordCollection` itself stays simple (disk only). The React hooks use the live layer.
 - **No local index in the first version.** The app reads its files once, keeps them in memory and updates on file changes. An index can be added later if it gets slow.
 
 ## Open
