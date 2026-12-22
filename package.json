@@ -25,7 +25,8 @@
     "@tauri-apps/plugin-dialog": ">=2",
     "@tauri-apps/plugin-fs": ">=2",
     "react": ">=18",
-    "zod": ">=3.25"
+    "zod": ">=3.25",
+    "@tauri-apps/api": ">=2"
   },
   "devDependencies": {
     "@tauri-apps/api": "^2.13.0",
@@ -46,6 +47,9 @@
       "optional": true
     },
     "@tauri-apps/plugin-dialog": {
+      "optional": true
+    },
+    "@tauri-apps/api": {
       "optional": true
     }
   }
