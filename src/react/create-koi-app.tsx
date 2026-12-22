@@ -27,8 +27,8 @@ interface LiveData {
  * Declares an app's data and gives back what the app needs: the `KoiApp` wrapper and typed hooks.
  *
  *   export const { KoiApp, useCollection, useSingle } = createKoiApp({
- *     name: "koiban",
- *     collections: { board: single(...), columns: records(...), cards: records(...) },
+ *     name: "tasks",
+ *     collections: { settings: single(...), lists: records(...), tasks: records(...) },
  *   });
  */
 export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: { name: string; collections: C }) {

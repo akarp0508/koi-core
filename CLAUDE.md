@@ -9,7 +9,9 @@ Building piece by piece, guided by the plan in `docs/planning/`. Don't write cod
 - `npm run build`: compile to `dist/` (git-ignored, but listed under `files` in `package.json`, so installs from git carry it).
 - `npm test`: run the Vitest tests in `test/`.
 
-Layout: `src/core/` is plain logic with no React, `src/react/` holds the hooks, and `src/index.ts` exports both.
+Layout: `src/core/` is plain logic with no React, `src/react/` holds the hooks, and `src/index.ts` exports both. `src/app/` is the `koi-core/app` entry (start-up screens on koi-ui, platform picked at run time); `src/desktop/` and `src/android/` are the platform entries. `template/` is the project template that `scripts/new-app.mjs` copies.
+
+koi-core is general purpose: keep names, docs and examples generic, not shaped around one app.
 
 ## What it is
 
