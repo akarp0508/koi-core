@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
+import { fileSystemContract } from "./file-system-contract";
 import { FileNotFoundError, InMemoryFileSystem } from "../src/index";
 
 describe("InMemoryFileSystem", () => {
@@ -87,3 +88,5 @@ describe("InMemoryFileSystem.rename", () => {
     await expect(fs.rename("nope", "b")).rejects.toBeInstanceOf(FileNotFoundError);
   });
 });
+
+fileSystemContract("InMemoryFileSystem", async () => new InMemoryFileSystem());
