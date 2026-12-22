@@ -136,3 +136,58 @@ function listFiles(folder: string): string[] {
   walk(folder);
   return found.sort();
 }
+
+/**
+ * The Android app's main activity, replacing the one `tauri android init` makes. It pads the app by
+ * the system bars (status bar, navigation buttons, a camera cutout) and the on-screen keyboard, so
+ * nothing is drawn under them and the keyboard never covers a text field. It also gives the page
+ * the device's name from Settings (`window.koiDevice.name()`), the readable start of its device id.
+ * `packageName` is the activity's package, from the file Tauri made.
+ */
+export function androidMainActivity(packageName: string): string {
+  return `// Made by koi-core on every run: changes here are overwritten.
+package ${packageName}
+
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+
+class MainActivity : TauriActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    // Android draws apps under the system bars; move the app's content out from under them.
+    val content = findViewById<View>(android.R.id.content)
+    ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+      val types = WindowInsetsCompat.Type.systemBars() or
+        WindowInsetsCompat.Type.displayCutout() or
+        WindowInsetsCompat.Type.ime()
+      val bars = insets.getInsets(types)
+      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    webView.addJavascriptInterface(DeviceInfo(deviceName()), "koiDevice")
+  }
+
+  /** The name set in Settings > About (e.g. "POCO X6 5G"), or the model code. */
+  private fun deviceName(): String {
+    val named = if (Build.VERSION.SDK_INT >= 25) Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) else null
+    return if (named.isNullOrBlank()) Build.MODEL else named
+  }
+
+  class DeviceInfo(private val name: String) {
+    @JavascriptInterface
+    fun name(): String = name
+  }
+}
+`;
+}

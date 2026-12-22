@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { completeSettings, generateFiles } from "../src/cli/generate";
+import { androidMainActivity, completeSettings, generateFiles } from "../src/cli/generate";
 
 const templateDir = join(__dirname, "..", "template", "tauri");
 
@@ -53,4 +53,11 @@ describe("generateFiles", () => {
     const files = generateFiles(completeSettings({ name: "x", title: "A <b> & c" }), "generated", templateDir, "/c", "/a");
     expect(files.get(".koi/index.html")).toContain("<title>A &lt;b> &amp; c</title>");
   });
+});
+
+test("the Android activity keeps its package, pads by the system bars and gives the device name", () => {
+  const text = androidMainActivity("dev.example.tasks");
+  expect(text).toContain("package dev.example.tasks\n");
+  expect(text).toContain("view.setPadding(bars.left, bars.top, bars.right, bars.bottom)");
+  expect(text).toContain('addJavascriptInterface(DeviceInfo(deviceName()), "koiDevice")');
 });
