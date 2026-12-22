@@ -16,7 +16,7 @@ npx github:akarp0508/koi-core new my-app --title "My App"   # creates and instal
 cd my-app
 npm run dev                     # desktop
 npm run android:init            # once, for Android (needs the Android SDK)
-npm run android:dev
+npm run android:dev             # on a phone connected over USB
 ```
 
 An app repo holds only its own code:

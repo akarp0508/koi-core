@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETTINGS_KEY, type KoiAppSettings } from "../app/settings.js";
-import { completeSettings, folders, generateFiles, type AppSettings, type FileSet } from "./generate.js";
+import { androidMainActivity, completeSettings, folders, generateFiles, type AppSettings, type FileSet } from "./generate.js";
 
 // This file is dist/cli/commands.js inside the koi-core package.
 const koiCoreRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -58,11 +58,40 @@ function makeIcons(appDir: string, force = false): void {
   tauri(appDir, ["icon", source]);
 }
 
+/**
+ * Puts koi-core's main activity into the Android project, if there is one (after `android init`).
+ * Tauri makes the file once; koi-core keeps it at its own version from then on.
+ */
+function updateAndroidActivity(appDir: string): void {
+  const javaDir = join(appDir, folders("generated").tauri, "gen", "android", "app", "src", "main", "java");
+  if (!existsSync(javaDir)) return;
+  const activity = findFile(javaDir, "MainActivity.kt");
+  if (!activity) return;
+  const packageName = /^package\s+([\w.]+)/m.exec(readFileSync(activity, "utf8"))?.[1];
+  if (!packageName) throw new Error(`Can't read the package of ${activity}`);
+  writeChangedFiles("/", new Map([[activity, androidMainActivity(packageName)]]));
+}
+
+/** The first file named `name` under `folder`, or undefined. */
+function findFile(folder: string, name: string): string | undefined {
+  for (const entry of readdirSync(folder)) {
+    const path = join(folder, entry);
+    if (statSync(path).isDirectory()) {
+      const found = findFile(path, name);
+      if (found) return found;
+    } else if (entry === name) {
+      return path;
+    }
+  }
+  return undefined;
+}
+
 /** Generates the Tauri project, page and entry into `.koi/`. Run before every dev or build. */
 export async function prepare(appDir: string): Promise<AppSettings> {
   const settings = await readSettings(appDir);
   const files = generateFiles(settings, "generated", join(templateDir, "tauri"), cliPath, appDir);
   writeChangedFiles(appDir, files);
+  updateAndroidActivity(appDir);
   makeIcons(appDir);
   return settings;
 }
@@ -77,10 +106,38 @@ export async function build(appDir: string): Promise<void> {
   tauri(appDir, ["build"]);
 }
 
-export async function android(appDir: string, action: "init" | "dev" | "build"): Promise<void> {
+/** The dev server's ports (see koiVite): the page, and hot reload. */
+const DEV_PORTS = [1420, 1421];
+
+/** The adb command: on the PATH, or in the Android SDK. Undefined if there is none. */
+function findAdb(): string | undefined {
+  const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
+  const candidates = ["adb", ...(sdk ? [join(sdk, "platform-tools", "adb")] : [])];
+  return candidates.find((candidate) => spawnSync(candidate, ["version"], { stdio: "ignore" }).status === 0);
+}
+
+/**
+ * `extra` goes to the Tauri CLI as it is. For `dev`, the phone reaches the dev server through the
+ * USB cable (`adb reverse`), so it works on any network and with the computer's firewall up;
+ * passing your own `--host` uses the network instead.
+ */
+export async function android(appDir: string, action: "init" | "dev" | "build", extra: string[] = []): Promise<void> {
   await prepare(appDir);
-  tauri(appDir, ["android", action]);
-  if (action === "init") makeIcons(appDir, true); // now also into the new Android project
+  const args = ["android", action, ...extra];
+  if (action === "dev" && !extra.some((arg) => arg.startsWith("--host"))) {
+    const adb = findAdb();
+    if (adb) {
+      for (const port of DEV_PORTS) run(adb, ["reverse", `tcp:${port}`, `tcp:${port}`], { cwd: appDir });
+      args.push("--host", "127.0.0.1");
+    } else {
+      console.warn("adb not found (add the Android SDK's platform-tools to PATH): the phone has to reach this computer over the network.");
+    }
+  }
+  tauri(appDir, args);
+  if (action === "init") {
+    updateAndroidActivity(appDir);
+    makeIcons(appDir, true); // now also into the new Android project
+  }
 }
 
 /** Runs Vite with koi-core's settings on the generated page. Tauri calls this before dev and build. */

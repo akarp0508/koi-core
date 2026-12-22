@@ -6,7 +6,8 @@ const usage = `Usage: koi-core <command>
   new <folder> [--title "My App"] [--id dev.example.app] [--no-install]   create an app
   dev                       run the app on desktop (makes .koi/ first)
   build                     build the desktop app
-  android init|dev|build    the same for Android (init once, needs the Android SDK)
+  android init|dev|build    the same for Android (init once, needs the Android SDK);
+                            dev uses the USB cable; more options go to the Tauri CLI
   prepare                   only make .koi/ (the Tauri project, page and entry)
   eject                     write those files into the app for good, to edit them by hand`;
 
@@ -38,7 +39,7 @@ export async function main(argv: string[]): Promise<void> {
     case "android": {
       const action = args[0];
       if (action !== "init" && action !== "dev" && action !== "build") throw new Error(usage);
-      return android(here, action);
+      return android(here, action, args.slice(1));
     }
     case "prepare":
       await prepare(here);
