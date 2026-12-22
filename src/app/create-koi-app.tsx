@@ -1,5 +1,6 @@
 import { useTheme } from "koi-ui";
-import { useEffect, useState, type ReactNode } from "react";
+import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import type { CollectionDefinition } from "../core/collections.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 import { createKoiApp as createBareKoiApp } from "../react/create-koi-app.js";
@@ -75,5 +76,21 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
     return <Startup platform={detected} fallback={fallback}>{children}</Startup>;
   }
 
-  return { ...bare, KoiApp, KoiShell };
+  /**
+   * Starts the app: draws `<App />` inside `<KoiApp>` into the page's `#root` element.
+   * The whole of an app's main.tsx:  import "koi-ui/style.css"; start(App);
+   */
+  function start(App: ComponentType, rootId = "root"): void {
+    const root = document.getElementById(rootId);
+    if (!root) throw new Error(`No element with id "${rootId}" in index.html`);
+    createRoot(root).render(
+      <StrictMode>
+        <KoiApp>
+          <App />
+        </KoiApp>
+      </StrictMode>,
+    );
+  }
+
+  return { ...bare, KoiApp, KoiShell, start };
 }

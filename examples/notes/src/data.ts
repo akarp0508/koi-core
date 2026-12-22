@@ -19,7 +19,7 @@ export const viewSchema = z.object({
   sort: z.enum(["text", "open-first"]).default("open-first"),
 });
 
-export const { KoiApp, KoiShell, useCollection, useSingle } = createKoiApp({
+export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
   name: "notes",
   title: "Notes",
   collections: {

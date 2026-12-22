@@ -19,10 +19,22 @@
     "./app": {
       "types": "./dist/app/index.d.ts",
       "default": "./dist/app/index.js"
-    }
+    },
+    "./vite": {
+      "types": "./dist/vite/index.d.ts",
+      "default": "./dist/vite/index.js"
+    },
+    "./tsconfig.app.json": "./tsconfig.app.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "scripts",
+    "tsconfig.app.json",
+    "template",
+    "!template/src-tauri/target",
+    "!template/src-tauri/gen",
+    "!template/src-tauri/Cargo.lock",
+    "!template/node_modules"
   ],
   "scripts": {
     "build": "tsc",
@@ -34,9 +46,12 @@
     "@tauri-apps/plugin-dialog": ">=2",
     "@tauri-apps/plugin-fs": ">=2",
     "@tauri-apps/plugin-os": ">=2",
+    "@vitejs/plugin-react": ">=6",
     "koi-ui": "*",
     "react": ">=18",
+    "react-dom": ">=18",
     "tauri-plugin-android-fs-api": "^31.0.1",
+    "vite": ">=8",
     "zod": ">=3.25"
   },
   "devDependencies": {
@@ -45,14 +60,17 @@
     "@tauri-apps/plugin-fs": "^2.8.0",
     "@tauri-apps/plugin-os": "^2.4.0",
     "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^31.3.0",
     "koi-ui": "github:akarp0508/koi-ui",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tauri-plugin-android-fs-api": "^31.0.1",
     "typescript": "^7.1.2",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
@@ -74,6 +92,15 @@
     },
     "koi-ui": {
       "optional": true
+    },
+    "vite": {
+      "optional": true
+    },
+    "@vitejs/plugin-react": {
+      "optional": true
     }
+  },
+  "bin": {
+    "koi-core": "scripts/koi-core.mjs"
   }
 }

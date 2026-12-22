@@ -11,27 +11,23 @@ See [docs/planning/](docs/planning/README.md) for what is decided and why.
 
 ## A new app
 
-From a checkout of this repo:
-
 ```sh
-node scripts/new-app.mjs ../my-app --title "My App"
-cd ../my-app
-npm install
-npm run setup                   # makes the app icons
+npx github:akarp0508/koi-core new my-app --title "My App"   # creates, installs, makes the icons
+cd my-app
 cargo tauri dev                 # desktop
 cargo tauri android init        # once, for Android (needs the Android SDK)
 cargo tauri android dev
 ```
 
-The template sets up the Tauri plugins (fs, dialog, os, persisted-scope on desktop, android-fs on Android) and their permissions. An app then is:
+An app writes two files, its data and its screens; the rest comes from koi-core and is updated with `npm update`:
 
 ```tsx
-// data.ts
+// src/data.ts
 import { records, single } from "koi-core";
 import { createKoiApp } from "koi-core/app";
 import { z } from "zod";
 
-export const { KoiApp, useCollection, useSingle } = createKoiApp({
+export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
   name: "my-app",       // its folder in the vault
   title: "My App",
   collections: {
@@ -40,16 +36,18 @@ export const { KoiApp, useCollection, useSingle } = createKoiApp({
   },
 });
 
-// main.tsx: <KoiApp><App /></KoiApp>
-// in a screen:
+// src/App.tsx: the screens, inside <KoiShell nav={...} settings={...}>.
 const { records: notes, create, update, remove } = useCollection("notes");
 ```
+
+The generated `main.tsx` is `start(App)`, `vite.config.ts` is `koiVite()` and `tsconfig.json` extends `koi-core/tsconfig.app.json`. Per app stay only `tauri.conf.json` (name, id, window), the two permission files in `src-tauri/capabilities/` and the Rust part. See `examples/notes/` for a small complete app.
 
 ## Entry points
 
 - `koi-core`: the plain logic (vault, records, live updates, settings) and the bare `createKoiApp`, which takes an opened vault and device id (for tests and custom setups).
 - `koi-core/app`: `createKoiApp` with the start-up screens and the platform picked at run time. Needs koi-ui.
 - `koi-core/desktop`, `koi-core/android`: the platform parts.
+- `koi-core/vite`: `koiVite()`, the Vite settings for an app.
 
 ## Developing
 

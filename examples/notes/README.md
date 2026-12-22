@@ -8,4 +8,4 @@ npm run setup        # builds koi-core and makes the app icons
 cargo tauri dev
 ```
 
-After changing koi-core, run `npm run build` in the repo root (or `npx tsc -w` there while working) and the example picks it up.
+After changing koi-core, run `npm run build` in the repo root (or `npx tsc -w` there while working), then reload the window (Ctrl+R) or restart `cargo tauri dev`: hot reload alone can mix old and new koi-core code.
