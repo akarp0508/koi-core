@@ -53,6 +53,8 @@ Only what the user has agreed. Built up step by step.
 - **An app declares its collections with one call that gives back typed pieces:** `export const { KoiApp, useCollection } = createKoiApp({ name: "koiban", collections: { ... } })`. TypeScript then knows each collection's fields from its schema, with no types written by hand and no collection names that can be mistyped.
 - **Collections come in two kinds:** `records` (a list, one file per record) and `single` (exactly one value, stored as one file with a fixed name, so two devices always write the same file and a second one can never appear). A `single` is read with `useSingle("board")`.
 - **A single is stored as `<app>/<name>.json`** next to the collection folders (e.g. `koiban/board.json`). Before anything has been saved it gives the schema's defaults and writes nothing until the first change, so an app never handles "nothing yet". It is the same thing as `DeviceSettings` (a typed object in one file), which stays as another name for it, plus a live version that polls the file's modified time like the record collections do.
+- **`KoiApp` shows nothing (or an optional `fallback`) until every collection and single has loaded,** so screens only ever see real data and an app never has to handle "not loaded yet" (a first-start check such as "no columns yet" can't misfire on data that is merely still loading).
+- **`<KoiApp vault={vault}>` takes an already opened vault for now;** the start-up flow (choosing and setting up the vault) is added around it in the next cards, so the final app writes `<KoiApp>` without a vault prop.
 - **No local index in the first version.** The app reads its files once, keeps them in memory and updates on file changes. An index can be added later if it gets slow.
 
 ## Open
