@@ -15,6 +15,10 @@
     "./android": {
       "types": "./dist/android/index.d.ts",
       "default": "./dist/android/index.js"
+    },
+    "./app": {
+      "types": "./dist/app/index.d.ts",
+      "default": "./dist/app/index.js"
     }
   },
   "files": [
@@ -30,6 +34,7 @@
     "@tauri-apps/plugin-dialog": ">=2",
     "@tauri-apps/plugin-fs": ">=2",
     "@tauri-apps/plugin-os": ">=2",
+    "koi-ui": "*",
     "react": ">=18",
     "tauri-plugin-android-fs-api": "^31.0.1",
     "zod": ">=3.25"
@@ -43,6 +48,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^31.3.0",
+    "koi-ui": "github:akarp0508/koi-ui",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tauri-plugin-android-fs-api": "^31.0.1",
@@ -64,6 +70,9 @@
       "optional": true
     },
     "@tauri-apps/plugin-os": {
+      "optional": true
+    },
+    "koi-ui": {
       "optional": true
     }
   }
