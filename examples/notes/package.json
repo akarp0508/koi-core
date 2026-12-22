@@ -1,0 +1,33 @@
+{
+  "name": "koi-core-example-notes",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "setup": "npm --prefix ../.. run build && cargo tauri icon app-icon.svg",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/plugin-fs": "^2",
+    "@tauri-apps/plugin-os": "^2",
+    "koi-core": "file:../..",
+    "koi-ui": "git+ssh://git@github.com/akarp0508/koi-ui.git",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tauri-plugin-android-fs-api": "31.0.1",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.1.0"
+  }
+}

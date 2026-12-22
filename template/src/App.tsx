@@ -1,10 +1,10 @@
-import { Brand, Button, Checkbox, Input } from "koi-ui";
+import { Button, Checkbox, Input, NavItem } from "koi-ui";
 import { useState } from "react";
-import { useCollection } from "./data";
+import { KoiShell, useCollection } from "./data";
 
-/** An example screen: a list of notes. Replace it with the app's own screens. */
+/** An example screen in the app's shell: a list of notes. Replace it with the app's own screens. */
 export function App() {
-  const { records: notes, problems, create, update, remove } = useCollection("notes");
+  const { records: notes, create, update, remove } = useCollection("notes");
   const [text, setText] = useState("");
 
   const add = async () => {
@@ -14,10 +14,9 @@ export function App() {
   };
 
   return (
-    <main style={{ padding: "var(--space-5)", maxWidth: "40rem", margin: "0 auto" }}>
-      <Brand name="__APP_TITLE__" />
+    <KoiShell nav={<NavItem href="#" active>Notes</NavItem>}>
       <form
-        style={{ display: "flex", gap: "var(--space-2)", margin: "var(--space-4) 0" }}
+        style={{ display: "flex", gap: "var(--space-2)", marginBottom: "var(--space-4)" }}
         onSubmit={(event) => {
           event.preventDefault();
           void add();
@@ -34,7 +33,6 @@ export function App() {
           </li>
         ))}
       </ul>
-      {problems.length > 0 && <p style={{ color: "var(--danger)" }}>{problems.length} item(s) could not be read.</p>}
-    </main>
+    </KoiShell>
   );
 }

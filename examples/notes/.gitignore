@@ -1,0 +1,10 @@
+node_modules
+dist
+*.local
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+# Made by `npm run setup` (cargo tauri icon) from app-icon.svg
+src-tauri/icons/

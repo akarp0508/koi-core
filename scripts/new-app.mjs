@@ -6,7 +6,7 @@
 // The folder's last part is the app's name: its folder in the vault, the npm package and the
 // Rust crate (e.g. "../tasks" gives "tasks"). Then, in the new folder:
 //   npm install
-//   cargo tauri icon app-icon.svg     (makes the app icons)
+//   npm run setup                     (makes the app icons from app-icon.svg)
 //   cargo tauri dev                   (desktop)
 //   cargo tauri android init          (once, for Android; needs the Android SDK)
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -73,5 +73,5 @@ renameSync(join(folder, "src-tauri", "gitignore"), join(folder, "src-tauri", ".g
 console.log(`Created ${values.__APP_TITLE__} in ${folder}. Next:
   cd ${target}
   npm install
-  cargo tauri icon app-icon.svg
+  npm run setup
   cargo tauri dev`);

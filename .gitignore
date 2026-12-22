@@ -1,2 +1,6 @@
 node_modules
 dist
+# Build output if the template is opened or built in place (an editor's Rust tooling does that)
+template/src-tauri/target/
+template/src-tauri/gen/
+template/src-tauri/Cargo.lock

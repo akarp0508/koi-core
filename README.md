@@ -17,7 +17,7 @@ From a checkout of this repo:
 node scripts/new-app.mjs ../my-app --title "My App"
 cd ../my-app
 npm install
-cargo tauri icon app-icon.svg
+npm run setup                   # makes the app icons
 cargo tauri dev                 # desktop
 cargo tauri android init        # once, for Android (needs the Android SDK)
 cargo tauri android dev

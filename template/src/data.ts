@@ -9,7 +9,7 @@ export const noteSchema = z.object({
   done: z.boolean().default(false),
 });
 
-export const { KoiApp, useCollection, useSingle } = createKoiApp({
+export const { KoiApp, KoiShell, useCollection, useSingle } = createKoiApp({
   name: "__APP_NAME__",
   title: "__APP_TITLE__",
   collections: {
