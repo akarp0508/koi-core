@@ -12,14 +12,23 @@ See [docs/planning/](docs/planning/README.md) for what is decided and why.
 ## A new app
 
 ```sh
-npx github:akarp0508/koi-core new my-app --title "My App"   # creates, installs, makes the icons
+npx github:akarp0508/koi-core new my-app --title "My App"   # creates and installs it
 cd my-app
-cargo tauri dev                 # desktop
-cargo tauri android init        # once, for Android (needs the Android SDK)
-cargo tauri android dev
+npm run dev                     # desktop
+npm run android:init            # once, for Android (needs the Android SDK)
+npm run android:dev
 ```
 
-An app writes two files, its data and its screens; the rest comes from koi-core and is updated with `npm update`:
+An app repo holds only its own code:
+
+```
+my-app/
+  package.json        dependencies, and scripts that call koi-core
+  tsconfig.json       one line: extends koi-core/tsconfig.app.json
+  app-icon.svg        the source of the app's icons
+  src/data.ts         its data and settings (createKoiApp)
+  src/App.tsx         its screens (export App)
+```
 
 ```tsx
 // src/data.ts
@@ -28,8 +37,10 @@ import { createKoiApp } from "koi-core/app";
 import { z } from "zod";
 
 export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
-  name: "my-app",       // its folder in the vault
+  name: "my-app",                       // its folder in the vault
   title: "My App",
+  id: "dev.example.myapp",              // the app id on the system
+  window: { width: 1100, height: 720 },
   collections: {
     notes: records(z.object({ text: z.string(), done: z.boolean().default(false) })),
     settings: single(z.object({ sortBy: z.string().default("text") })),
@@ -40,14 +51,15 @@ export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
 const { records: notes, create, update, remove } = useCollection("notes");
 ```
 
-The generated `main.tsx` is `start(App)`, `vite.config.ts` is `koiVite()` and `tsconfig.json` extends `koi-core/tsconfig.app.json`. Per app stay only `tauri.conf.json` (name, id, window), the two permission files in `src-tauri/capabilities/` and the Rust part. See `examples/notes/` for a small complete app.
+On every `dev`, `build` or `android ...` run, koi-core makes the rest in a git-ignored `.koi/` folder: the Tauri project (plugins, permissions, icons), the page and the entry, and it runs Vite with its own settings. So updates reach every app with `npm update`. If an app needs to change those files by hand, `npx koi-core eject` writes them into the app for good. See `examples/notes/` for a small complete app.
 
 ## Entry points
 
 - `koi-core`: the plain logic (vault, records, live updates, settings) and the bare `createKoiApp`, which takes an opened vault and device id (for tests and custom setups).
 - `koi-core/app`: `createKoiApp` with the start-up screens and the platform picked at run time. Needs koi-ui.
 - `koi-core/desktop`, `koi-core/android`: the platform parts.
-- `koi-core/vite`: `koiVite()`, the Vite settings for an app.
+- `koi-core/vite`: `koiVite()`, the Vite settings for an app (used by the command, and by ejected apps).
+- The `koi-core` command: `new`, `dev`, `build`, `android init|dev|build`, `prepare`, `eject`.
 
 ## Developing
 

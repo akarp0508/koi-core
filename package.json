@@ -30,11 +30,8 @@
     "dist",
     "scripts",
     "tsconfig.app.json",
-    "template",
-    "!template/src-tauri/target",
-    "!template/src-tauri/gen",
-    "!template/src-tauri/Cargo.lock",
-    "!template/node_modules"
+    "template/app",
+    "template/tauri"
   ],
   "scripts": {
     "build": "tsc",

@@ -22,6 +22,8 @@ export const viewSchema = z.object({
 export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
   name: "notes",
   title: "Notes",
+  id: "dev.koi.notesexample",
+  window: { width: 1000, height: 700 },
   collections: {
     lists: records(listSchema),
     notes: records(noteSchema),

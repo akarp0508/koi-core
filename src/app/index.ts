@@ -4,4 +4,5 @@
 export * from "./create-koi-app.js";
 export * from "./detect-platform.js";
 export * from "./koi-shell.js";
+export * from "./settings.js";
 export * from "./startup-screen.js";

@@ -8,15 +8,14 @@ import { useVaultSetup } from "../react/use-vault-setup.js";
 import { detectPlatform } from "./detect-platform.js";
 import { KoiShell } from "./koi-shell.js";
 import { ShellContext, type ShellContextValue } from "./koi-shell.js";
+import { SETTINGS_KEY, type KoiAppSettings } from "./settings.js";
 import { StartupScreen } from "./startup-screen.js";
 
-export interface KoiAppConfig<C> {
-  /** The app's folder in the vault, e.g. "tasks". A plain name. */
-  name: string;
-  /** The name shown to people, e.g. "Tasks". Default: `name`. */
-  title?: string;
+export interface KoiAppConfig<C> extends KoiAppSettings {
   collections: C;
 }
+
+
 
 /**
  * Declares an app and gives back a `<KoiApp>` that needs no props: it finds out whether it runs on
@@ -32,6 +31,8 @@ export interface KoiAppConfig<C> {
  */
 export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: KoiAppConfig<C>) {
   const bare = createBareKoiApp(config);
+  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window };
+  (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;
   const appName = config.title ?? config.name;
 
   function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {

@@ -1,10 +1,6 @@
 node_modules
 dist
+# Made by koi-core on every run (Tauri project, page, entry, icons)
+.koi
 *.local
 *.log
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-# Made by `npm run setup` (cargo tauri icon) from app-icon.svg
-src-tauri/icons/

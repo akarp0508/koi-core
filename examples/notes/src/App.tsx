@@ -157,7 +157,11 @@ function ListPage({ listId, name }: { listId: string; name: string }) {
           <p>Some data could not be read:</p>
           <ul>
             {problems.map((problem) => (
-              <li key={`${problem.file ?? ""}${problem.id ?? ""}`}>{problem.file ?? `note ${problem.id}`}: {problem.reason}</li>
+              <li key={`${problem.file ?? ""}${problem.id ?? ""}`}>
+                {problem.file ?? `note ${problem.id}`}: {problem.reason}{" "}
+                {/* A broken record can still be removed, e.g. one saved by an older version of the app. */}
+                {problem.id && <Button variant="link" size="small" onClick={() => void remove(problem.id!)}>Remove</Button>}
+              </li>
             ))}
           </ul>
         </section>

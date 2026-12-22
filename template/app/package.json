@@ -4,10 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "setup": "cargo tauri icon app-icon.svg",
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "test": "vitest run",
+    "dev": "koi-core dev",
+    "build": "koi-core build",
+    "android:init": "koi-core android init",
+    "android:dev": "koi-core android dev",
+    "android:build": "koi-core android build",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -27,7 +28,6 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "typescript": "~7.0.2",
-    "vite": "^8.3.5",
-    "vitest": "^5.1.0"
+    "vite": "^8.3.5"
   }
 }
