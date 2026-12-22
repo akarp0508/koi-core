@@ -2,6 +2,7 @@ import {
   copyFile, createDir, createNewFile, readDir, readTextFile, removeFile, writeTextFile, type FsUri,
 } from "tauri-plugin-android-fs-api";
 import { FileNotFoundError, type EntryKind, type FileEntry, type FileSystem } from "../core/file-system.js";
+import { OneAtATime } from "../core/one-at-a-time.js";
 
 /** "tasks/a.json" -> "tasks", "a.json" -> "" (the vault root). */
 function parentOf(path: string): string {
@@ -28,7 +29,7 @@ export class AndroidFileSystem implements FileSystem {
   private known = new Map<string, Known>();
   // Changes run one after another. Two writes at once to the same new file would each ask Android
   // to create it, and Android would keep both as "a.json" and "a.json (1)".
-  private queue: Promise<unknown> = Promise.resolve();
+  private changes = new OneAtATime();
 
   constructor(root: FsUri) {
     this.known.set("", { uri: root, kind: "folder" });
@@ -51,7 +52,7 @@ export class AndroidFileSystem implements FileSystem {
   }
 
   writeText(path: string, text: string): Promise<void> {
-    return this.oneAtATime(async () => {
+    return this.changes.run(async () => {
       const existing = await this.find(path);
       if (existing?.kind === "file") {
         await this.onFile(path, (uri) => writeTextFile(uri, text)); // overwrites the content
@@ -62,7 +63,7 @@ export class AndroidFileSystem implements FileSystem {
   }
 
   remove(path: string): Promise<void> {
-    return this.oneAtATime(async () => {
+    return this.changes.run(async () => {
       const entry = await this.find(path);
       if (!entry || entry.kind !== "file") return;
       await this.onFile(path, (uri) => removeFile(uri));
@@ -71,7 +72,7 @@ export class AndroidFileSystem implements FileSystem {
   }
 
   makeFolder(path: string): Promise<void> {
-    return this.oneAtATime(async () => {
+    return this.changes.run(async () => {
       await this.ensureFolder(path);
     });
   }
@@ -85,7 +86,7 @@ export class AndroidFileSystem implements FileSystem {
    * over the target and then deletes the source.
    */
   rename(from: string, to: string): Promise<void> {
-    return this.oneAtATime(async () => {
+    return this.changes.run(async () => {
       const source = await this.find(from);
       if (!source || source.kind !== "file") throw new FileNotFoundError(from);
       const target = await this.find(to);
@@ -98,13 +99,6 @@ export class AndroidFileSystem implements FileSystem {
       await this.onFile(from, (uri) => removeFile(uri));
       this.forget(from);
     });
-  }
-
-  /** Runs a change after the previous one has finished, whether that one worked or not. */
-  private oneAtATime<R>(change: () => Promise<R>): Promise<R> {
-    const run = this.queue.then(change, change);
-    this.queue = run.catch(() => {});
-    return run;
   }
 
   /** Creates a new file with this content, and remembers its address. Returns the address. */

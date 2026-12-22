@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FileSystem } from "./file-system.js";
 import { FileNotFoundError } from "./file-system.js";
+import { OneAtATime } from "./one-at-a-time.js";
 
 /**
  * Settings that belong to this device and must not sync: window size, the
@@ -12,6 +13,8 @@ export class DeviceSettings<T extends object> {
   private schema: z.ZodType<T>;
   private file: string;
   private values: T;
+  // Updates run one at a time, so two at once both keep their changes.
+  private updates = new OneAtATime();
   /** Why the saved file was ignored (the defaults are in use), or undefined if all is well. */
   problem: string | undefined;
 
@@ -63,17 +66,19 @@ export class DeviceSettings<T extends object> {
   }
 
   /** Changes only the given settings and saves. Throws, and changes nothing, if the result is invalid. */
-  async update(changes: Partial<T>): Promise<void> {
-    const result = this.schema.safeParse({ ...this.values, ...changes });
-    if (!result.success) {
-      throw new Error(result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
-    }
-    // Temp file then rename, so the file is never half-written.
-    const tempFile = `${this.file}.tmp`;
-    await this.fileSystem.writeText(tempFile, JSON.stringify(result.data, null, 2) + "\n");
-    await this.fileSystem.rename(tempFile, this.file);
-    this.values = result.data;
-    this.problem = undefined; // the bad file has been replaced
+  update(changes: Partial<T>): Promise<void> {
+    return this.updates.run(async () => {
+      const result = this.schema.safeParse({ ...this.values, ...changes }); // merged inside our turn
+      if (!result.success) {
+        throw new Error(result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
+      }
+      // Temp file then rename, so the file is never half-written.
+      const tempFile = `${this.file}.tmp`;
+      await this.fileSystem.writeText(tempFile, JSON.stringify(result.data, null, 2) + "\n");
+      await this.fileSystem.rename(tempFile, this.file);
+      this.values = result.data;
+      this.problem = undefined; // the bad file has been replaced
+    });
   }
 }
 

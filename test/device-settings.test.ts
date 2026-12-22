@@ -79,4 +79,11 @@ describe("DeviceSettings", () => {
     expect((await DeviceSettings.open(fs, vaultLocationSchema, "vault.json")).get()).toEqual({ folder: "/home/me/KoiCenter" });
     expect((await DeviceSettings.open(fs, schema)).get().theme).toBe("dark");
   });
+
+  test("two updates at once to different settings both survive", async () => {
+    const settings = await DeviceSettings.open(fs, schema);
+    await Promise.all([settings.update({ theme: "dark" }), settings.update({ width: 1200 })]);
+    expect(settings.get()).toEqual({ theme: "dark", width: 1200 });
+    expect(JSON.parse(await fs.readText("settings.json"))).toEqual({ theme: "dark", width: 1200 });
+  });
 });

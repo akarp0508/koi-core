@@ -81,4 +81,17 @@ describe("RecordCollection", () => {
     await tasks.remove(id);
     expect(await tasks.get(id)).toBeUndefined();
   });
+
+  test("two updates at once to different fields both survive", async () => {
+    const id = await tasks.create({ title: "Buy milk", done: false });
+    await Promise.all([tasks.update(id, { done: true }), tasks.update(id, { title: "Buy oat milk" })]);
+    expect(await tasks.get(id)).toEqual({ id, title: "Buy oat milk", done: true });
+  });
+
+  test("many updates at once all apply and leave no temp file", async () => {
+    const id = await tasks.create({ title: "0", done: false });
+    await Promise.all(Array.from({ length: 10 }, (_, i) => tasks.update(id, { title: String(i + 1) })));
+    expect((await tasks.get(id))?.title).toBe("10"); // the last one asked for wins
+    expect((await fs.list("tasks")).map((entry) => entry.name)).toEqual([`${id}.json`]);
+  });
 });

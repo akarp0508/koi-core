@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { FileNotFoundError, type FileSystem } from "./file-system.js";
+import { OneAtATime } from "./one-at-a-time.js";
 
 /** A record as the app sees it: its fields plus the id (which is the file name). */
 export type StoredRecord<T> = { id: string } & T;
@@ -39,6 +40,9 @@ export class RecordCollection<T extends object> {
   private fileSystem: FileSystem;
   private folder: string;
   private schema: z.ZodType<T>;
+  // Changes run one at a time: two saves of one record would share a temp file, and two updates
+  // would each start from the old record so that one change got lost.
+  private changes = new OneAtATime();
 
   constructor(fileSystem: FileSystem, folder: string, schema: z.ZodType<T>) {
     this.fileSystem = fileSystem;
@@ -47,11 +51,13 @@ export class RecordCollection<T extends object> {
   }
 
   /** Saves a new record and returns its generated id. Throws if the fields don't match the schema. */
-  async create(fields: T): Promise<string> {
-    const valid = this.check(fields);
-    const id = crypto.randomUUID();
-    await this.save(id, valid);
-    return id;
+  create(fields: T): Promise<string> {
+    return this.changes.run(async () => {
+      const valid = this.check(fields);
+      const id = crypto.randomUUID();
+      await this.save(id, valid);
+      return id;
+    });
   }
 
   /** The record with this id, or undefined if there is none. Throws if its file is broken. */
@@ -105,13 +111,15 @@ export class RecordCollection<T extends object> {
   }
 
   /** Changes only the given fields. Throws if the record is missing or the result is invalid. */
-  async update(id: string, changes: Partial<T>): Promise<void> {
-    const current = await this.load(id);
-    await this.save(id, this.check({ ...current, ...changes }));
+  update(id: string, changes: Partial<T>): Promise<void> {
+    return this.changes.run(async () => {
+      const current = await this.load(id); // read inside our turn, so it includes the previous change
+      await this.save(id, this.check({ ...current, ...changes }));
+    });
   }
 
-  async remove(id: string): Promise<void> {
-    await this.fileSystem.remove(this.pathOf(id));
+  remove(id: string): Promise<void> {
+    return this.changes.run(() => this.fileSystem.remove(this.pathOf(id)));
   }
 
   private pathOf(id: string): string {
