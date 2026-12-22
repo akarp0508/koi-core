@@ -4,6 +4,7 @@ import { desktopConfigFileSystem } from "../desktop/device-config.js";
 
 export * from "./android-file-system.js";
 export * from "./pick-vault-folder.js";
+export * from "./device-name.js";
 
 /**
  * The FileSystem for the app's private config folder, where DeviceSettings go. On Android that

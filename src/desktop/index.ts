@@ -2,3 +2,4 @@
 export * from "./desktop-file-system.js";
 export * from "./pick-vault-folder.js";
 export * from "./device-config.js";
+export * from "./device-name.js";

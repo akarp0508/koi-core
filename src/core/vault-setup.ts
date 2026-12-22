@@ -1,3 +1,4 @@
+import { makeDeviceId } from "./device-id.js";
 import { DeviceSettings, vaultLocationSchema } from "./device-settings.js";
 import type { FileSystem } from "./file-system.js";
 import { OneAtATime } from "./one-at-a-time.js";
@@ -13,6 +14,8 @@ export interface VaultPlatform {
   configFileSystem(): Promise<FileSystem>;
   /** A short readable name for a remembered folder, for messages. */
   describeFolder(saved: string): string;
+  /** A readable name for this device (host name, phone model), the start of its device id. */
+  deviceName(): Promise<string>;
 }
 
 /** Where the start-up flow is. The app draws a screen for each. */
@@ -30,7 +33,8 @@ export type VaultStep =
   | { step: "problem"; folder: string; problem: "newer-version" | "damaged"; details: string }
   /** The per-device settings could not be read or written. */
   | { step: "error"; message: string }
-  | { step: "ready"; vault: Vault };
+  /** `deviceId` names this device's files in the vault. */
+  | { step: "ready"; vault: Vault; deviceId: string };
 
 /** The step plus whether an action is running (so buttons can be disabled). */
 export type VaultSetupState = VaultStep & { busy: boolean };
@@ -47,7 +51,7 @@ export class VaultSetup {
   private state: VaultSetupState = { step: "loading", busy: false };
   private listeners = new Set<() => void>();
   private started = false;
-  private settings: DeviceSettings<{ folder?: string }> | undefined;
+  private settings: DeviceSettings<{ folder?: string; deviceId?: string }> | undefined;
   // The folder being looked at (remembered or just picked), so "try again" knows what to retry.
   private current: { saved: string; remembered: boolean } | undefined;
   private actions = new OneAtATime();
@@ -138,7 +142,7 @@ export class VaultSetup {
       case "ready":
         if (!remembered) await this.settings!.update({ folder: saved });
         this.current = { saved, remembered: true };
-        return this.set({ step: "ready", vault: await Vault.open(fileSystem) });
+        return this.set({ step: "ready", vault: await Vault.open(fileSystem), deviceId: await this.deviceId() });
       case "needs-setup":
         if (remembered) return this.set({ step: "marker-missing", folder });
         return this.set({ step: "confirm-setup", folder, hasOtherFiles: status.hasOtherFiles });
@@ -150,6 +154,15 @@ export class VaultSetup {
       case "damaged":
         return this.set({ step: "problem", folder, problem: "damaged", details: status.reason });
     }
+  }
+
+  /** This device's id, made and remembered the first time it is needed. */
+  private async deviceId(): Promise<string> {
+    const saved = this.settings!.get().deviceId;
+    if (saved !== undefined) return saved;
+    const deviceId = makeDeviceId(await this.platform.deviceName());
+    await this.settings!.update({ deviceId });
+    return deviceId;
   }
 
   /** Runs an action one at a time, shows `busy` meanwhile, and turns a failure into the error step. */

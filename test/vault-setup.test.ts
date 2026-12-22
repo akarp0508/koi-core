@@ -29,6 +29,9 @@ class FakePlatform implements VaultPlatform {
   describeFolder(saved: string) {
     return `folder ${saved}`;
   }
+  async deviceName() {
+    return "Test Laptop";
+  }
   async remembered(): Promise<string | undefined> {
     return (await this.config.exists("vault.json")) ? JSON.parse(await this.config.readText("vault.json")).folder : undefined;
   }
@@ -208,5 +211,18 @@ describe("VaultSetup", () => {
     platform.nextPick = null;
     await setup.choose();
     expect(seen).toEqual([true, false]);
+  });
+
+  test("a device id is made from the device name on first ready, and kept", async () => {
+    platform.nextPick = "a";
+    await setUpVault(platform.folder("a"));
+    await start();
+    await setup.choose();
+    const first = setup.getSnapshot();
+    if (first.step !== "ready") throw new Error("not ready");
+    expect(first.deviceId).toMatch(/^test-laptop-[0-9a-f]{4}$/);
+    await start();
+    const second = setup.getSnapshot();
+    expect(second.step === "ready" && second.deviceId).toBe(first.deviceId);
   });
 });

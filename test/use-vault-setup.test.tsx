@@ -10,6 +10,7 @@ function platformWith(folders: Record<string, InMemoryFileSystem>, pick: string 
     openFolder: (saved) => folders[saved],
     configFileSystem: async () => config,
     describeFolder: (saved) => saved,
+    deviceName: async () => "test",
   };
 }
 
