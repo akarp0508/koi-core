@@ -1,6 +1,6 @@
 # Notes example
 
-A small app on koi-core: a synced list of notes and a synced view setting (a `single`). It uses the repo's own koi-core (`file:../..`), so it always runs the current code.
+A small app on koi-core: note lists and their notes (two related record collections) and a synced sort setting (a `single`), in the KoiShell. It uses the repo's own koi-core (`file:../..`), so it always runs the current code.
 
 ```sh
 npm install
