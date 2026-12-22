@@ -1,9 +1,12 @@
+import { useTheme } from "koi-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import type { CollectionDefinition } from "../core/collections.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 import { createKoiApp as createBareKoiApp } from "../react/create-koi-app.js";
 import { useVaultSetup } from "../react/use-vault-setup.js";
 import { detectPlatform } from "./detect-platform.js";
+import { KoiShell } from "./koi-shell.js";
+import { ShellContext, type ShellContextValue } from "./koi-shell.js";
 import { StartupScreen } from "./startup-screen.js";
 
 export interface KoiAppConfig<C> {
@@ -19,23 +22,36 @@ export interface KoiAppConfig<C> {
  * desktop or Android, walks the user through choosing the vault folder (screens from koi-ui), then
  * loads the data and shows the children.
  *
- *   export const { KoiApp, useCollection, useSingle } = createKoiApp({
+ *   export const { KoiApp, KoiShell, useCollection, useSingle } = createKoiApp({
  *     name: "tasks",
  *     title: "Tasks",
  *     collections: { tasks: records(taskSchema), settings: single(settingsSchema) },
  *   });
- *   // main.tsx: <KoiApp><App /></KoiApp>
+ *   // main.tsx: <KoiApp><App /></KoiApp>, and App draws <KoiShell nav={...}>{screen}</KoiShell>
  */
 export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: KoiAppConfig<C>) {
   const bare = createBareKoiApp(config);
   const appName = config.title ?? config.name;
 
   function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {
-    const { choose, tryAgain, confirmSetup, setUpAgain, cancel, ...state } = useVaultSetup(platform);
+    const { choose, tryAgain, confirmSetup, setUpAgain, cancel, changeFolder, ...state } = useVaultSetup(platform);
+    // The theme is applied here, so the start-up screens have it too; KoiShell offers the picker.
+    const { theme, setTheme, themes } = useTheme();
     if (state.step !== "ready") {
       return <StartupScreen appName={appName} state={state} actions={{ choose, tryAgain, confirmSetup, setUpAgain, cancel }} />;
     }
-    return <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback}>{children}</bare.KoiApp>;
+    const shell: ShellContextValue = {
+      appName,
+      theme: { theme, themes, setTheme },
+      folder: state.folder,
+      deviceId: state.deviceId,
+      changeFolder: () => void changeFolder(),
+    };
+    return (
+      <ShellContext.Provider value={shell}>
+        <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback}>{children}</bare.KoiApp>
+      </ShellContext.Provider>
+    );
   }
 
   /**
@@ -59,5 +75,5 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
     return <Startup platform={detected} fallback={fallback}>{children}</Startup>;
   }
 
-  return { ...bare, KoiApp };
+  return { ...bare, KoiApp, KoiShell };
 }

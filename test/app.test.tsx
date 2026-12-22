@@ -6,7 +6,7 @@ import { createKoiApp } from "../src/app/index";
 import { describeAndroidFolder } from "../src/android/platform";
 import { InMemoryFileSystem, records, setUpVault, type VaultPlatform } from "../src/index";
 
-const { KoiApp, useCollection } = createKoiApp({
+const { KoiApp, KoiShell, useCollection } = createKoiApp({
   name: "tasks",
   title: "Tasks",
   collections: { tasks: records(z.object({ title: z.string() })) },
@@ -62,6 +62,36 @@ test("a folder with other files says they stay as they are, and can be declined"
   expect(await screen.findByText("It already contains other files. They stay as they are.")).toBeTruthy();
   await click("Choose another");
   expect(await screen.findByText("Choose a vault folder")).toBeTruthy();
+});
+
+test("KoiShell shows the app's name, its nav and screen, and the standard settings", async () => {
+  const a = new InMemoryFileSystem();
+  const b = new InMemoryFileSystem();
+  await setUpVault(a);
+  await setUpVault(b);
+  const platform = fakePlatform({ a, b }, "a");
+  render(
+    <KoiApp platform={platform}>
+      <KoiShell nav={<a href="#tasks">All tasks</a>} settings={<p>App settings</p>}>
+        <TaskCount />
+      </KoiShell>
+    </KoiApp>,
+  );
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  expect(await screen.findByText("0 tasks")).toBeTruthy();
+  expect(screen.getByText("All tasks")).toBeTruthy();
+  expect(screen.getByText("App settings")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Tasks", hidden: true }).textContent).toContain("App settings");
+  expect(screen.getByRole("region", { name: "General", hidden: true }).textContent).toContain("Vault folder");
+  expect(screen.getByText("/home/someone/a")).toBeTruthy();
+  expect(screen.getByText("Theme")).toBeTruthy();
+  expect(screen.getByText(/^test-[0-9a-f]{4}$/)).toBeTruthy();
+});
+
+test("KoiShell outside KoiApp says what is wrong", () => {
+  const spy = () => render(<KoiShell nav={null}>x</KoiShell>);
+  expect(spy).toThrow("KoiShell must be used inside <KoiApp>");
 });
 
 test("an Android folder address is shown as its folder path", () => {

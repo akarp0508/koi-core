@@ -225,4 +225,41 @@ describe("VaultSetup", () => {
     const second = setup.getSnapshot();
     expect(second.step === "ready" && second.deviceId).toBe(first.deviceId);
   });
+
+  test("changeFolder switches to another vault and remembers it once ready", async () => {
+    await setUpVault(platform.folder("a"));
+    await setUpVault(platform.folder("b"));
+    platform.nextPick = "a";
+    await start();
+    await setup.choose();
+    platform.nextPick = "b";
+    await setup.changeFolder();
+    const state = setup.getSnapshot();
+    expect(state.step === "ready" && state.folder).toBe("folder b");
+    expect(await platform.remembered()).toBe("b");
+  });
+
+  test("a cancelled change keeps the current vault", async () => {
+    await setUpVault(platform.folder("a"));
+    platform.nextPick = "a";
+    await start();
+    await setup.choose();
+    platform.nextPick = null;
+    await setup.changeFolder();
+    expect(step()).toBe("ready");
+  });
+
+  test("declining to set up a new folder during a change goes back to the remembered vault", async () => {
+    await setUpVault(platform.folder("a"));
+    platform.nextPick = "a";
+    await start();
+    await setup.choose();
+    platform.nextPick = "empty";
+    await setup.changeFolder();
+    expect(step()).toBe("confirm-setup");
+    await setup.cancel();
+    const state = setup.getSnapshot();
+    expect(state.step === "ready" && state.folder).toBe("folder a");
+    expect(await platform.remembered()).toBe("a");
+  });
 });

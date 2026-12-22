@@ -21,6 +21,7 @@ export function useVaultSetup(platform: VaultPlatform) {
       confirmSetup: () => setup.confirmSetup(),
       setUpAgain: () => setup.setUpAgain(),
       cancel: () => setup.cancel(),
+      changeFolder: () => setup.changeFolder(),
     }),
     [setup],
   );

@@ -33,8 +33,8 @@ export type VaultStep =
   | { step: "problem"; folder: string; problem: "newer-version" | "damaged"; details: string }
   /** The per-device settings could not be read or written. */
   | { step: "error"; message: string }
-  /** `deviceId` names this device's files in the vault. */
-  | { step: "ready"; vault: Vault; deviceId: string };
+  /** `folder` is the readable name of the vault folder; `deviceId` names this device's files in it. */
+  | { step: "ready"; vault: Vault; folder: string; deviceId: string };
 
 /** The step plus whether an action is running (so buttons can be disabled). */
 export type VaultSetupState = VaultStep & { busy: boolean };
@@ -119,10 +119,28 @@ export class VaultSetup {
     });
   }
 
-  /** From `confirm-setup`: the user said no. Back to choosing. */
+  /**
+   * From `ready`: opens the picker to switch to another vault folder. If the picker is cancelled
+   * nothing changes; the new folder is remembered only once it is ready.
+   */
+  changeFolder(): Promise<void> {
+    return this.act(async () => {
+      if (this.state.step !== "ready") return;
+      const picked = await this.platform.pickFolder();
+      if (picked === null) return;
+      this.current = { saved: picked, remembered: false };
+      await this.check(picked, false);
+    });
+  }
+
+  /** From `confirm-setup`: the user said no. Back to the remembered folder if there is one, else to choosing. */
   cancel(): Promise<void> {
     return this.act(async () => {
-      if (this.state.step === "confirm-setup") this.set({ step: "choose" });
+      if (this.state.step !== "confirm-setup") return;
+      const remembered = this.settings?.get().folder;
+      if (remembered === undefined) return this.set({ step: "choose" });
+      this.current = { saved: remembered, remembered: true };
+      await this.check(remembered, true);
     });
   }
 
@@ -142,7 +160,7 @@ export class VaultSetup {
       case "ready":
         if (!remembered) await this.settings!.update({ folder: saved });
         this.current = { saved, remembered: true };
-        return this.set({ step: "ready", vault: await Vault.open(fileSystem), deviceId: await this.deviceId() });
+        return this.set({ step: "ready", vault: await Vault.open(fileSystem), folder, deviceId: await this.deviceId() });
       case "needs-setup":
         if (remembered) return this.set({ step: "marker-missing", folder });
         return this.set({ step: "confirm-setup", folder, hasOtherFiles: status.hasOtherFiles });
