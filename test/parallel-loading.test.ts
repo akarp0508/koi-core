@@ -21,27 +21,36 @@ class SlowReads extends InMemoryFileSystem {
   }
 }
 
-describe("loading several files at once", () => {
+describe("loading several device files at once", () => {
   let fs: SlowReads;
   beforeEach(async () => {
     fs = new SlowReads();
-    for (let i = 0; i < 40; i++) await fs.writeText(`items/${i}.json`, JSON.stringify({ n: i }));
+    // 20 devices with two records each.
+    for (let i = 0; i < 20; i++) {
+      const device = new RecordCollection(fs, "items", schema, { deviceId: `device-${i}` });
+      await device.load();
+      await device.create({ n: i });
+      await device.create({ n: i + 100 });
+    }
+    fs.most = 0;
   });
 
-  test("RecordCollection.list reads up to 8 at once by default and returns every record", async () => {
-    const { records, problems } = await new RecordCollection(fs, "items", schema).list();
+  test("load reads up to 8 files at once by default and gives every record", async () => {
+    const collection = new RecordCollection(fs, "items", schema, { deviceId: "me" });
+    await collection.load();
+    const { records, problems } = collection.snapshot();
     expect(records).toHaveLength(40);
     expect(problems).toEqual([]);
     expect(fs.most).toBe(8);
   });
 
   test("the number at once can be changed", async () => {
-    await new RecordCollection(fs, "items", schema, { readAtOnce: 3 }).list();
+    await new RecordCollection(fs, "items", schema, { deviceId: "me", readAtOnce: 3 }).load();
     expect(fs.most).toBe(3);
   });
 
-  test("LiveRecords loads the first time several files at once, and notifies once", async () => {
-    const live = new LiveRecords(new RecordCollection(fs, "items", schema), { readAtOnce: 5 });
+  test("LiveRecords notifies once for the first load", async () => {
+    const live = new LiveRecords(new RecordCollection(fs, "items", schema, { deviceId: "me", readAtOnce: 5 }));
     let notified = 0;
     live.subscribe(() => notified++);
     await live.start();

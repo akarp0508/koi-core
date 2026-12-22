@@ -1,0 +1,138 @@
+// Makes the files an app doesn't keep itself: the Tauri project, the page and the entry.
+// Pure functions (settings in, file texts out), so they are tested without running Tauri.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { KoiAppSettings } from "../app/settings.js";
+
+/** The settings with every default filled in. */
+export interface AppSettings {
+  name: string;
+  title: string;
+  id: string;
+  window: { width: number; height: number };
+}
+
+/**
+ * Where the generated files go.
+ * - "generated": everything in the app's git-ignored `.koi/` folder, remade on every run.
+ * - "ejected": the usual Tauri layout in the app itself (`src-tauri/`, `index.html`, ...), kept in git.
+ */
+export type Layout = "generated" | "ejected";
+
+/** Generated files, by path relative to the app's folder. */
+export type FileSet = Map<string, string>;
+
+const NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+/** Fills in the defaults and checks the values. Throws an Error saying what is wrong. */
+export function completeSettings(settings: KoiAppSettings | undefined): AppSettings {
+  if (!settings) throw new Error("src/data.ts doesn't call createKoiApp from koi-core/app");
+  if (!NAME_PATTERN.test(settings.name)) {
+    throw new Error(`"${settings.name}" can't be an app name: use lower case letters, digits and dashes, starting with a letter`);
+  }
+  return {
+    name: settings.name,
+    title: settings.title ?? settings.name,
+    id: settings.id ?? `dev.koi.${settings.name.replaceAll("-", "")}`,
+    window: { width: settings.window?.width ?? 1100, height: settings.window?.height ?? 720 },
+  };
+}
+
+/** Where the Tauri project and the web files live for a layout. */
+export function folders(layout: Layout) {
+  return layout === "generated"
+    ? { web: ".koi", tauri: ".koi/src-tauri", source: "../src" }
+    : { web: ".", tauri: "src-tauri", source: "./src" };
+}
+
+/**
+ * All generated files for an app. `templateDir` is koi-core's `template/tauri` folder;
+ * `cli` is koi-core's command and `appDir` the app's folder: in the generated layout Tauri asks
+ * the command to run Vite before dev and build.
+ */
+export function generateFiles(settings: AppSettings, layout: Layout, templateDir: string, cli: string, appDir: string): FileSet {
+  const files: FileSet = new Map();
+  const { web, tauri, source } = folders(layout);
+
+  // The Rust project and permission files: copied from the template with the names filled in.
+  for (const file of listFiles(templateDir)) {
+    const text = readFileSync(join(templateDir, file), "utf8")
+      .replaceAll("__APP_NAME__", settings.name)
+      .replaceAll("__CRATE__", settings.name.replaceAll("-", "_"));
+    files.set(`${tauri}/${file}`, text);
+  }
+  files.set(`${tauri}/tauri.conf.json`, JSON.stringify(tauriConfig(settings, layout, cli, appDir), null, 2) + "\n");
+  files.set(`${tauri}/.gitignore`, "/target/\n/gen/schemas\n");
+
+  files.set(web === "." ? "index.html" : `${web}/index.html`, indexHtml(settings.title, layout === "generated" ? "/main.tsx" : "/src/main.tsx"));
+  const entry = layout === "generated" ? `${web}/main.tsx` : "src/main.tsx";
+  const from = layout === "generated" ? source : ".";
+  files.set(
+    entry,
+    `// Made by koi-core. The app's screen is App in src/App.tsx, its data in src/data.ts.\n` +
+      `import "koi-ui/style.css";\nimport { App } from "${from}/App";\nimport { start } from "${from}/data";\n\nstart(App);\n`,
+  );
+  if (layout === "ejected") {
+    files.set("vite.config.ts", `import { koiVite } from "koi-core/vite";\n\nexport default koiVite();\n`);
+  }
+  return files;
+}
+
+function tauriConfig(settings: AppSettings, layout: Layout, cli: string, appDir: string) {
+  const generated = layout === "generated";
+  return {
+    $schema: "https://schema.tauri.app/config/2",
+    productName: settings.title,
+    version: "0.1.0",
+    identifier: settings.id,
+    build: {
+      // In the generated layout koi-core runs Vite itself (with its settings), from the app's folder.
+      beforeDevCommand: generated ? `node "${cli}" web dev "${appDir}"` : "npx vite",
+      beforeBuildCommand: generated ? `node "${cli}" web build "${appDir}"` : "npx vite build",
+      devUrl: "http://localhost:1420",
+      frontendDist: generated ? "../../dist" : "../dist",
+    },
+    app: {
+      windows: [{ title: settings.title, width: settings.window.width, height: settings.window.height }],
+      security: { csp: null },
+    },
+    bundle: {
+      active: true,
+      targets: "all",
+      icon: ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    },
+    // Hidden entries such as ".koi-core" are refused by the fs plugin's folder permissions unless this is off.
+    plugins: { fs: { requireLiteralLeadingDot: false } },
+  };
+}
+
+function indexHtml(title: string, entry: string): string {
+  const safeTitle = title.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${safeTitle}</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="${entry}"></script>
+  </body>
+</html>
+`;
+}
+
+/** Every file under `folder`, as paths relative to it. */
+function listFiles(folder: string): string[] {
+  const found: string[] = [];
+  const walk = (current: string) => {
+    for (const entry of readdirSync(current)) {
+      const path = join(current, entry);
+      if (statSync(path).isDirectory()) walk(path);
+      else found.push(relative(folder, path).split("\\").join("/"));
+    }
+  };
+  walk(folder);
+  return found.sort();
+}

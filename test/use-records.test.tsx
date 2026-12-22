@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 import { InMemoryFileSystem, LiveRecords, RecordCollection, useRecords } from "../src/index";
 
@@ -12,10 +12,12 @@ describe("useRecords", () => {
   let fs: InMemoryFileSystem;
   let live: LiveRecords<Task>;
 
+  afterEach(() => live.stop());
+
   beforeEach(async () => {
     time = 1000;
     fs = new InMemoryFileSystem(() => time);
-    live = new LiveRecords(new RecordCollection(fs, "tasks", taskSchema));
+    live = new LiveRecords(new RecordCollection(fs, "tasks", taskSchema, { deviceId: "laptop" }));
     await live.start();
   });
 
@@ -25,11 +27,13 @@ describe("useRecords", () => {
     expect(result.current.records).toEqual([{ id, title: "first", done: false }]);
   });
 
-  test("re-renders when a file changes from outside", async () => {
+  test("re-renders when another device's file changes", async () => {
     const { result } = renderHook(() => useRecords(live));
     expect(result.current.records).toEqual([]);
     time += 1000;
-    await fs.writeText("tasks/a.json", JSON.stringify({ title: "from sync", done: false }));
+    const phone = new RecordCollection(fs, "tasks", taskSchema, { deviceId: "phone" });
+    await phone.load();
+    await phone.create({ title: "from sync", done: false });
     await act(() => live.refresh());
     expect(result.current.records.map((record) => record.title)).toEqual(["from sync"]);
   });
@@ -48,10 +52,10 @@ describe("useRecords", () => {
   });
 
   test("reports broken files as problems", async () => {
-    await fs.writeText("tasks/bad.json", "{ nope");
+    await fs.writeText("tasks/devices/bad.json", "{ nope");
     await act(() => live.refresh());
     const { result } = renderHook(() => useRecords(live));
-    expect(result.current.problems).toEqual([{ file: "tasks/bad.json", reason: "not valid JSON" }]);
+    expect(result.current.problems).toEqual([{ file: "tasks/devices/bad.json", reason: "not valid JSON" }]);
   });
 
   test("does not re-render when nothing changed", async () => {

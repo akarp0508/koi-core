@@ -1,0 +1,97 @@
+import { useTheme } from "koi-ui";
+import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import type { CollectionDefinition } from "../core/collections.js";
+import type { VaultPlatform } from "../core/vault-setup.js";
+import { createKoiApp as createBareKoiApp } from "../react/create-koi-app.js";
+import { useVaultSetup } from "../react/use-vault-setup.js";
+import { detectPlatform } from "./detect-platform.js";
+import { KoiShell } from "./koi-shell.js";
+import { ShellContext, type ShellContextValue } from "./koi-shell.js";
+import { SETTINGS_KEY, type KoiAppSettings } from "./settings.js";
+import { StartupScreen } from "./startup-screen.js";
+
+export interface KoiAppConfig<C> extends KoiAppSettings {
+  collections: C;
+}
+
+
+
+/**
+ * Declares an app and gives back a `<KoiApp>` that needs no props: it finds out whether it runs on
+ * desktop or Android, walks the user through choosing the vault folder (screens from koi-ui), then
+ * loads the data and shows the children.
+ *
+ *   export const { KoiApp, KoiShell, useCollection, useSingle } = createKoiApp({
+ *     name: "tasks",
+ *     title: "Tasks",
+ *     collections: { tasks: records(taskSchema), settings: single(settingsSchema) },
+ *   });
+ *   // main.tsx: <KoiApp><App /></KoiApp>, and App draws <KoiShell nav={...}>{screen}</KoiShell>
+ */
+export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: KoiAppConfig<C>) {
+  const bare = createBareKoiApp(config);
+  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window };
+  (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;
+  const appName = config.title ?? config.name;
+
+  function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {
+    const { choose, tryAgain, confirmSetup, setUpAgain, cancel, changeFolder, ...state } = useVaultSetup(platform);
+    // The theme is applied here, so the start-up screens have it too; KoiShell offers the picker.
+    const { theme, setTheme, themes } = useTheme();
+    if (state.step !== "ready") {
+      return <StartupScreen appName={appName} state={state} actions={{ choose, tryAgain, confirmSetup, setUpAgain, cancel }} />;
+    }
+    const shell: ShellContextValue = {
+      appName,
+      theme: { theme, themes, setTheme },
+      folder: state.folder,
+      deviceId: state.deviceId,
+      changeFolder: () => void changeFolder(),
+    };
+    return (
+      <ShellContext.Provider value={shell}>
+        <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback}>{children}</bare.KoiApp>
+      </ShellContext.Provider>
+    );
+  }
+
+  /**
+   * The whole app: start-up screens, then the children once the data is loaded.
+   * `platform` is only for tests and special cases (it must not change); by default it is detected.
+   * `fallback` is shown while the data loads after the vault is open (nothing by default).
+   */
+  function KoiApp({ platform, fallback = null, children }: { platform?: VaultPlatform; fallback?: ReactNode; children: ReactNode }) {
+    const [detected, setDetected] = useState<VaultPlatform | undefined>(platform);
+    const [error, setError] = useState<unknown>();
+    useEffect(() => {
+      if (platform) return;
+      let current = true;
+      detectPlatform().then((found) => current && setDetected(found), (failure) => current && setError(failure));
+      return () => {
+        current = false;
+      };
+    }, [platform]);
+    if (error) throw error;
+    if (!detected) return null;
+    return <Startup platform={detected} fallback={fallback}>{children}</Startup>;
+  }
+
+  /**
+   * Starts the app: draws `<App />` inside `<KoiApp>` into the page's `#root` element.
+   * The whole of an app's main.tsx:  import "koi-ui/style.css"; start(App);
+   */
+  function start(App: ComponentType, rootId = "root"): void {
+    const root = document.getElementById(rootId);
+    if (!root) throw new Error(`No element with id "${rootId}" in index.html`);
+    createRoot(root).render(
+      <StrictMode>
+        <KoiApp>
+          <App />
+        </KoiApp>
+      </StrictMode>,
+    );
+  }
+
+  return { ...bare, KoiApp, KoiShell, start };
+}

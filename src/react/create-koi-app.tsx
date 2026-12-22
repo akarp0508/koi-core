@@ -1,11 +1,20 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { checkDeclaredName, type CollectionDefinition, type RecordNames, type SingleNames, type ValueOf } from "../core/collections.js";
 import { LiveRecords } from "../core/live-records.js";
+import { HybridClock } from "../core/hybrid-clock.js";
 import { LiveSingle } from "../core/live-single.js";
 import { RecordCollection } from "../core/record-collection.js";
 import type { Vault } from "../core/vault.js";
 import { useRecords } from "./use-records.js";
 import { useSingle as useLiveSingle } from "./use-single.js";
+
+interface KoiAppProps {
+  vault: Vault;
+  /** Names this device's files in the vault (from the start-up flow). */
+  deviceId: string;
+  fallback?: ReactNode;
+  children: ReactNode;
+}
 
 // `any` is deliberate: which record type belongs to which name is only known per declaration.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,8 +27,8 @@ interface LiveData {
  * Declares an app's data and gives back what the app needs: the `KoiApp` wrapper and typed hooks.
  *
  *   export const { KoiApp, useCollection, useSingle } = createKoiApp({
- *     name: "koiban",
- *     collections: { board: single(...), columns: records(...), cards: records(...) },
+ *     name: "tasks",
+ *     collections: { settings: single(...), lists: records(...), tasks: records(...) },
  *   });
  */
 export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: { name: string; collections: C }) {
@@ -28,17 +37,17 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
   const DataContext = createContext<LiveData | undefined>(undefined);
 
   /** Builds (but does not start) the live objects of every declaration, in the app's folder of the vault. */
-  function build(vault: Vault): LiveData {
+  function build(vault: Vault, deviceId: string): LiveData {
     const appFolder = vault.app(config.name);
     const data: LiveData = { records: new Map(), singles: new Map() };
+    // One clock for the whole app, so stamps grow across all its collections.
+    const clock = new HybridClock(deviceId);
     for (const [name, definition] of Object.entries(config.collections)) {
-      if (definition.kind === "records") {
-        const options = { readAtOnce: definition.readAtOnce };
-        const collection = new RecordCollection(appFolder, name, definition.schema, options);
-        data.records.set(name, new LiveRecords(collection, options));
-      } else {
-        data.singles.set(name, new LiveSingle(appFolder, definition.schema, `${name}.json`));
-      }
+      const readAtOnce = definition.kind === "records" ? definition.readAtOnce : undefined;
+      const collection = new RecordCollection(appFolder, name, definition.schema, { deviceId, clock, readAtOnce });
+      const live = new LiveRecords(collection, { readAtOnce });
+      if (definition.kind === "records") data.records.set(name, live);
+      else data.singles.set(name, new LiveSingle(live, definition.schema));
     }
     return data;
   }
@@ -50,13 +59,13 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
    * Shows `fallback` (nothing by default) until everything has loaded, so screens only see real data.
    * If loading fails, the error is thrown during render: wrap the app in an error boundary.
    */
-  function KoiApp({ vault, fallback = null, children }: { vault: Vault; fallback?: ReactNode; children: ReactNode }) {
+  function KoiApp({ vault, deviceId, fallback = null, children }: KoiAppProps) {
     const [data, setData] = useState<LiveData | undefined>();
     const [error, setError] = useState<unknown>();
 
     useEffect(() => {
       let current = true;
-      const built = build(vault);
+      const built = build(vault, deviceId);
       Promise.all(startable(built).map((live) => live.start())).then(
         () => current && setData(built),
         (failure) => current && setError(failure ?? new Error("Loading the vault failed")),
@@ -66,7 +75,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
         for (const live of startable(built)) live.stop();
         setData(undefined);
       };
-    }, [vault]);
+    }, [vault, deviceId]);
 
     if (error) throw error;
     if (!data) return <>{fallback}</>;

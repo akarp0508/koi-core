@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, LiveSingle, useSingle } from "../src/index";
+import { InMemoryFileSystem, LiveRecords, LiveSingle, RecordCollection, useSingle } from "../src/index";
 
 const schema = z.object({ name: z.string().default("My board") });
 
@@ -10,13 +10,18 @@ describe("useSingle", () => {
   let time: number;
   let fs: InMemoryFileSystem;
   let live: LiveSingle<z.infer<typeof schema>>;
+  let phone: LiveSingle<z.infer<typeof schema>>;
 
   beforeEach(async () => {
     time = 1000;
     fs = new InMemoryFileSystem(() => time);
-    live = new LiveSingle(fs, schema, "board.json");
+    const forDevice = (deviceId: string) => new RecordCollection(fs, "board", schema, { deviceId });
+    live = new LiveSingle(new LiveRecords(forDevice("laptop")), schema);
+    phone = new LiveSingle(new LiveRecords(forDevice("phone")), schema);
     await live.start();
     live.stop();
+    await phone.start();
+    phone.stop();
   });
 
   test("gives the value, and the defaults when nothing is saved", () => {
@@ -24,10 +29,10 @@ describe("useSingle", () => {
     expect(result.current.value).toEqual({ name: "My board" });
   });
 
-  test("re-renders when the file changes from outside", async () => {
+  test("re-renders when another device changes it", async () => {
     const { result } = renderHook(() => useSingle(live));
     time += 1000;
-    await fs.writeText("board.json", JSON.stringify({ name: "From sync" }));
+    await phone.update({ name: "From sync" });
     await act(() => live.refresh());
     expect(result.current.value.name).toBe("From sync");
   });

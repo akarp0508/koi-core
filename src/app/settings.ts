@@ -1,0 +1,14 @@
+/** The values `koi-core dev/build` needs to generate the app's Tauri project. */
+export interface KoiAppSettings {
+  /** The app's folder in the vault, and its package name, e.g. "tasks". Lower case, digits, dashes. */
+  name: string;
+  /** The name shown to people, e.g. "Tasks". Default: `name`. */
+  title?: string;
+  /** The app id on the system and in app stores, e.g. "dev.example.tasks". Default: `dev.koi.<name>`. */
+  id?: string;
+  /** The desktop window's size at the first start. Default 1100 x 720. */
+  window?: { width?: number; height?: number };
+}
+
+/** Where createKoiApp leaves its settings, so the koi-core command can read them after loading data.ts. */
+export const SETTINGS_KEY = "__koiCoreAppSettings";

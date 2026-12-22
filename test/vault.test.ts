@@ -94,9 +94,10 @@ describe("Vault", () => {
     const fs = new InMemoryFileSystem();
     await setUpVault(fs);
     const vault = await Vault.open(fs);
-    const tasks = new RecordCollection(vault.app("kanban"), "tasks", z.object({ title: z.string() }));
+    const tasks = new RecordCollection(vault.app("kanban"), "tasks", z.object({ title: z.string() }), { deviceId: "laptop" });
+    await tasks.load();
     const id = await tasks.create({ title: "Buy milk" });
-    expect(await fs.exists(`kanban/tasks/${id}.json`)).toBe(true);
-    expect((await tasks.list()).records).toEqual([{ id, title: "Buy milk" }]);
+    expect(await fs.exists("kanban/tasks/devices/laptop.json")).toBe(true);
+    expect(tasks.snapshot().records).toEqual([{ id, title: "Buy milk" }]);
   });
 });
