@@ -11,3 +11,4 @@ export * from "./map-at-once.js";
 export * from "./single-value.js";
 export * from "./live-single.js";
 export * from "./collections.js";
+export * from "./vault-setup.js";
