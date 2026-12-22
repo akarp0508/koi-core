@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { FileNotFoundError, type FileSystem } from "./file-system.js";
+import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
 
 /** A record as the app sees it: its fields plus the id (which is the file name). */
@@ -19,6 +20,11 @@ export interface RecordFile {
 
 /** What reading one file gives: the record, or what is wrong with the file. */
 export type ReadResult<T> = { record: StoredRecord<T> } | { problem: RecordProblem };
+
+export interface RecordCollectionOptions {
+  /** How many record files are read at the same time when loading. Default 8. */
+  readAtOnce?: number;
+}
 
 export interface LoadedRecords<T> {
   records: StoredRecord<T>[];
@@ -43,11 +49,13 @@ export class RecordCollection<T extends object> {
   // Changes run one at a time: two saves of one record would share a temp file, and two updates
   // would each start from the old record so that one change got lost.
   private changes = new OneAtATime();
+  private readAtOnce: number;
 
-  constructor(fileSystem: FileSystem, folder: string, schema: z.ZodType<T>) {
+  constructor(fileSystem: FileSystem, folder: string, schema: z.ZodType<T>, options: RecordCollectionOptions = {}) {
     this.fileSystem = fileSystem;
     this.folder = folder;
     this.schema = schema;
+    this.readAtOnce = options.readAtOnce ?? 8;
   }
 
   /** Saves a new record and returns its generated id. Throws if the fields don't match the schema. */
@@ -101,8 +109,9 @@ export class RecordCollection<T extends object> {
   /** All records, plus the files that were skipped because they are broken. */
   async list(): Promise<LoadedRecords<T>> {
     const result: LoadedRecords<T> = { records: [], problems: [] };
-    for (const { id } of await this.listFiles()) {
-      const read = await this.read(id);
+    const files = await this.listFiles();
+    const reads = await mapAtOnce(files, this.readAtOnce, (file) => this.read(file.id));
+    for (const read of reads) {
       if (!read) continue; // deleted while we were listing
       if ("record" in read) result.records.push(read.record);
       else result.problems.push(read.problem);

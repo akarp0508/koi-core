@@ -1,3 +1,4 @@
+import { mapAtOnce } from "./map-at-once.js";
 import type { LoadedRecords, ReadResult, RecordCollection, StoredRecord } from "./record-collection.js";
 
 interface SeenFile<T> {
@@ -12,6 +13,7 @@ interface SeenFile<T> {
 export class LiveRecords<T extends object> {
   private collection: RecordCollection<T>;
   private intervalMs: number;
+  private readAtOnce: number;
   // Every file seen at the last check, by id, so only changed files are re-read.
   private seen = new Map<string, SeenFile<T>>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
@@ -21,9 +23,11 @@ export class LiveRecords<T extends object> {
   // Checks run one after another, so a poll and a save never overlap.
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(collection: RecordCollection<T>, options: { intervalMs?: number } = {}) {
+  /** `intervalMs`: how often to check for changes (default 3000). `readAtOnce`: files read at the same time (default 8). */
+  constructor(collection: RecordCollection<T>, options: { intervalMs?: number; readAtOnce?: number } = {}) {
     this.collection = collection;
     this.intervalMs = options.intervalMs ?? 3000;
+    this.readAtOnce = options.readAtOnce ?? 8;
   }
 
   /** Loads the records, then keeps checking for changes. Does nothing if already started. */
@@ -95,10 +99,14 @@ export class LiveRecords<T extends object> {
       }
     }
 
-    // Read the files that are new or have a different modified time.
-    for (const { id, modified } of files) {
-      if (this.seen.get(id)?.modified === modified) continue;
-      const result = await this.collection.read(id);
+    // Read the files that are new or have a different modified time, several at once.
+    const stale = files.filter(({ id, modified }) => this.seen.get(id)?.modified !== modified);
+    const results = await mapAtOnce(stale, this.readAtOnce, async ({ id, modified }) => ({
+      id,
+      modified,
+      result: await this.collection.read(id),
+    }));
+    for (const { id, modified, result } of results) {
       if (result) {
         this.seen.set(id, { modified, result });
         changed = true;
