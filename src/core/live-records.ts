@@ -1,32 +1,40 @@
 import { mapAtOnce } from "./map-at-once.js";
-import type { LoadedRecords, ReadResult, RecordCollection, StoredRecord } from "./record-collection.js";
+import { OneAtATime } from "./one-at-a-time.js";
+import type { LoadedRecords, RecordCollection } from "./record-collection.js";
 
-interface SeenFile<T> {
-  modified: number;
-  result: ReadResult<T>;
+export interface LiveRecordsOptions {
+  /** How often to check the other devices' files, in ms. Default 3000. */
+  intervalMs?: number;
+  /** How long to wait before writing merged-in changes to this device's file, in ms. Default 5000. */
+  writeBackMs?: number;
+  /** Device files read at the same time. Default 8. */
+  readAtOnce?: number;
 }
 
 /**
- * Keeps a collection's records in memory and notices changes made from
- * outside (sync, hand edits) by polling the folder every few seconds.
+ * Keeps a collection's records in memory and notices changes from other devices (arriving through
+ * the sync tool) by checking the modified times of their files every few seconds.
+ * Changes merged in from others are written to this device's file a little later, bundled.
  */
 export class LiveRecords<T extends object> {
   private collection: RecordCollection<T>;
   private intervalMs: number;
+  private writeBackMs: number;
   private readAtOnce: number;
-  // Every file seen at the last check, by id, so only changed files are re-read.
-  private seen = new Map<string, SeenFile<T>>();
+  // The modified time of every other device's file at the last check, so only changed files are read.
+  private seen = new Map<string, number>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
   private snapshot: LoadedRecords<T> = { records: [], problems: [] };
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setInterval> | undefined;
-  // Checks run one after another, so a poll and a save never overlap.
-  private queue: Promise<void> = Promise.resolve();
+  private writeBack: ReturnType<typeof setTimeout> | undefined;
+  // Checks run one after another.
+  private checks = new OneAtATime();
 
-  /** `intervalMs`: how often to check for changes (default 3000). `readAtOnce`: files read at the same time (default 8). */
-  constructor(collection: RecordCollection<T>, options: { intervalMs?: number; readAtOnce?: number } = {}) {
+  constructor(collection: RecordCollection<T>, options: LiveRecordsOptions = {}) {
     this.collection = collection;
     this.intervalMs = options.intervalMs ?? 3000;
+    this.writeBackMs = options.writeBackMs ?? 5000;
     this.readAtOnce = options.readAtOnce ?? 8;
   }
 
@@ -37,12 +45,29 @@ export class LiveRecords<T extends object> {
       // A failed check is not fatal: the next tick tries again.
       this.refresh().catch(() => {});
     }, this.intervalMs);
-    await this.refresh();
+    try {
+      await this.checks.run(async () => {
+        const files = await this.collection.listDeviceFiles();
+        await this.collection.load();
+        for (const file of files) this.seen.set(file.name, file.modified);
+        this.publish();
+      });
+    } catch (error) {
+      this.stop();
+      throw error;
+    }
+    this.scheduleWriteBack();
   }
 
+  /** Stops checking. Merged-in changes not written yet are written now. */
   stop(): void {
     clearInterval(this.timer);
     this.timer = undefined;
+    if (this.writeBack !== undefined) {
+      clearTimeout(this.writeBack);
+      this.writeBack = undefined;
+      this.collection.save().catch(() => {}); // best effort; they are in the other device's file anyway
+    }
   }
 
   /** The records and problems as last seen. Same object until something changes. */
@@ -56,77 +81,73 @@ export class LiveRecords<T extends object> {
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * Checks the folder now. Pass `rereadId` after saving that record yourself:
-   * two saves in the same instant can get the same modified time, so its
-   * time alone can't be trusted to show that the file changed.
-   */
-  refresh(rereadId?: string): Promise<void> {
-    const check = this.queue.then(() => {
-      if (rereadId !== undefined) this.seen.delete(rereadId);
-      return this.check();
-    });
-    this.queue = check.catch(() => {}); // a failed check must not block the ones after it
-    return check;
+  /** Checks the other devices' files now. */
+  refresh(): Promise<void> {
+    return this.checks.run(() => this.check());
   }
 
   async create(fields: T): Promise<string> {
-    const id = await this.collection.create(fields);
-    await this.refresh(id);
-    return id;
+    const saving = this.collection.create(fields);
+    this.publish(); // the record is in memory at once, so the screen doesn't wait for the disk
+    return saving;
   }
 
-  async update(id: string, changes: Partial<T>): Promise<void> {
-    await this.collection.update(id, changes);
-    await this.refresh(id);
+  update(id: string, changes: Partial<T>): Promise<void> {
+    const saving = this.collection.update(id, changes);
+    this.publish();
+    return saving;
   }
 
-  async remove(id: string): Promise<void> {
-    await this.collection.remove(id);
-    await this.refresh();
+  /** Sets fields of the record with this id, creating it if needed (records with a fixed id). */
+  put(id: string, changes: Partial<T>): Promise<void> {
+    const saving = this.collection.put(id, changes);
+    this.publish();
+    return saving;
+  }
+
+  remove(id: string): Promise<void> {
+    const saving = this.collection.remove(id);
+    this.publish();
+    return saving;
   }
 
   private async check(): Promise<void> {
-    const files = await this.collection.listFiles();
+    const files = (await this.collection.listDeviceFiles()).filter((file) => file.name !== this.collection.ownFile);
     let changed = false;
 
-    // Forget files that are gone.
-    const present = new Set(files.map((file) => file.id));
-    for (const id of [...this.seen.keys()]) {
-      if (!present.has(id)) {
-        this.seen.delete(id);
-        changed = true;
-      }
+    // A device file that is gone (a retired device): its records stay, only its problem goes.
+    const present = new Set(files.map((file) => file.name));
+    for (const name of [...this.seen.keys()]) {
+      if (present.has(name)) continue;
+      this.seen.delete(name);
+      if (this.collection.forgetFile(name)) changed = true;
     }
 
-    // Read the files that are new or have a different modified time, several at once.
-    const stale = files.filter(({ id, modified }) => this.seen.get(id)?.modified !== modified);
-    const results = await mapAtOnce(stale, this.readAtOnce, async ({ id, modified }) => ({
-      id,
-      modified,
-      result: await this.collection.read(id),
+    const stale = files.filter((file) => this.seen.get(file.name) !== file.modified);
+    const results = await mapAtOnce(stale, this.readAtOnce, async (file) => ({
+      file,
+      changed: await this.collection.absorb(file.name),
     }));
-    for (const { id, modified, result } of results) {
-      if (result) {
-        this.seen.set(id, { modified, result });
-        changed = true;
-      } else if (this.seen.delete(id)) {
-        changed = true; // deleted while we were checking
-      }
+    for (const result of results) {
+      this.seen.set(result.file.name, result.file.modified);
+      if (result.changed) changed = true;
     }
 
-    if (!changed) return;
-    this.snapshot = this.buildSnapshot();
-    for (const listener of this.listeners) listener();
+    if (changed) this.publish();
+    this.scheduleWriteBack();
   }
 
-  private buildSnapshot(): LoadedRecords<T> {
-    const records: StoredRecord<T>[] = [];
-    const problems: LoadedRecords<T>["problems"] = [];
-    for (const { result } of this.seen.values()) {
-      if ("record" in result) records.push(result.record);
-      else problems.push(result.problem);
-    }
-    return { records, problems };
+  /** Writes merged-in changes to this device's file after a pause, so several arrivals share one write. */
+  private scheduleWriteBack(): void {
+    if (!this.collection.hasUnsavedChanges || this.writeBack !== undefined || this.timer === undefined) return;
+    this.writeBack = setTimeout(() => {
+      this.writeBack = undefined;
+      this.collection.save().catch(() => {}); // tried again after the next check
+    }, this.writeBackMs);
+  }
+
+  private publish(): void {
+    this.snapshot = this.collection.snapshot();
+    for (const listener of this.listeners) listener();
   }
 }

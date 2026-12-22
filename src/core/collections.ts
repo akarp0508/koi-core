@@ -4,15 +4,15 @@ import type { z } from "zod";
 // types at the bottom pull it back out again.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** A list of records, one JSON file per record, in the folder `<app>/<name>/`. */
+/** A list of records, stored per device in the folder `<app>/<name>/devices/`. */
 export interface RecordsDefinition<T extends object> {
   kind: "records";
   schema: z.ZodType<T>;
-  /** How many record files are read at the same time when loading. */
+  /** How many device files are read at the same time when loading. */
   readAtOnce?: number;
 }
 
-/** Exactly one value, one JSON file, `<app>/<name>.json`. */
+/** Exactly one value, stored per device like a collection with one record, in `<app>/<name>/devices/`. */
 export interface SingleDefinition<T extends object> {
   kind: "single";
   schema: z.ZodType<T>;
@@ -35,7 +35,7 @@ export function single<T extends object>(schema: z.ZodType<T>): SingleDefinition
 
 /** Throws if a declared name can't be a plain folder or file name inside the app's folder. */
 export function checkDeclaredName(name: string): void {
-  if (name === "" || name.startsWith(".") || name.includes("/") || name.includes("\\") || name.endsWith(".json")) {
+  if (name === "" || name.startsWith(".") || name.includes("/") || name.includes("\\") ) {
     throw new Error(`Not a valid collection name: "${name}" (use a plain name such as "cards")`);
   }
 }

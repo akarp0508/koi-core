@@ -1,135 +1,73 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, LiveSingle } from "../src/index";
+import { InMemoryFileSystem, LiveRecords, LiveSingle, RecordCollection } from "../src/index";
 
-const boardSchema = z.object({ name: z.string().default("My board"), columnIds: z.array(z.string()).default([]) });
-const INTERVAL = 3000;
+const schema = z.object({ name: z.string().default("My board"), size: z.number().default(3) });
+type Board = z.infer<typeof schema>;
 
 describe("LiveSingle", () => {
   let time: number;
   let fs: InMemoryFileSystem;
-  let live: LiveSingle<z.infer<typeof boardSchema>>;
-  let notified: number;
+  const singleFor = (deviceId: string) =>
+    new LiveSingle(new LiveRecords(new RecordCollection<Board>(fs, "board", schema, { deviceId })), schema);
+  let single: LiveSingle<Board>;
 
-  async function outsideWrite(text: string) {
-    time += 1000; // a different modified time, as a real edit would have
-    await fs.writeText("koiban/board.json", text);
-  }
-  const poll = () => vi.advanceTimersByTimeAsync(INTERVAL);
-
-  beforeEach(() => {
-    vi.useFakeTimers();
+  beforeEach(async () => {
     time = 1000;
-    fs = new InMemoryFileSystem(() => time);
-    live = new LiveSingle(fs, boardSchema, "koiban/board.json", { intervalMs: INTERVAL });
-    notified = 0;
-    live.subscribe(() => notified++);
+    fs = new InMemoryFileSystem(() => time++);
+    single = singleFor("laptop");
+    await single.start();
   });
 
-  afterEach(() => {
-    live.stop();
-    vi.useRealTimers();
+  afterEach(() => single.stop());
+
+  test("gives the defaults and writes nothing before the first change", async () => {
+    expect(single.getSnapshot()).toEqual({ value: { name: "My board", size: 3 }, problem: undefined });
+    expect(await fs.exists("board")).toBe(false);
   });
 
-  test("before start it gives the defaults", () => {
-    expect(live.getSnapshot()).toEqual({ value: { name: "My board", columnIds: [] }, problem: undefined });
+  test("update changes only the given fields and saves per device", async () => {
+    await single.update({ size: 5 });
+    expect(single.getSnapshot().value).toEqual({ name: "My board", size: 5 });
+    expect((await fs.list("board/devices")).map((entry) => entry.name)).toEqual(["laptop.json"]);
   });
 
-  test("with no file, start gives the defaults and writes nothing", async () => {
-    await live.start();
-    expect(live.getSnapshot().value).toEqual({ name: "My board", columnIds: [] });
-    expect(await fs.exists("koiban/board.json")).toBe(false);
+  test("changes on two devices are merged field by field", async () => {
+    const phone = singleFor("phone");
+    await phone.start();
+    await phone.update({ name: "Work" });
+    await single.update({ size: 7 });
+    await single.refresh();
+    await phone.refresh();
+    expect(single.getSnapshot().value).toEqual({ name: "Work", size: 7 });
+    expect(phone.getSnapshot().value).toEqual({ name: "Work", size: 7 });
+    phone.stop();
   });
 
-  test("start loads a saved value", async () => {
-    await outsideWrite(JSON.stringify({ name: "Work", columnIds: ["a"] }));
-    await live.start();
-    expect(live.getSnapshot().value).toEqual({ name: "Work", columnIds: ["a"] });
-  });
-
-  test("an edit from outside shows up after the next poll", async () => {
-    await outsideWrite(JSON.stringify({ name: "Old" }));
-    await live.start();
-    await outsideWrite(JSON.stringify({ name: "New" }));
-    expect(live.getSnapshot().value.name).toBe("Old"); // not noticed yet
-    await poll();
-    expect(live.getSnapshot().value.name).toBe("New");
-  });
-
-  test("a file created from outside after start is noticed", async () => {
-    await live.start();
-    await outsideWrite(JSON.stringify({ name: "From sync" }));
-    await poll();
-    expect(live.getSnapshot().value.name).toBe("From sync");
-  });
-
-  test("a file deleted from outside goes back to the defaults", async () => {
-    await outsideWrite(JSON.stringify({ name: "Work" }));
-    await live.start();
-    await fs.remove("koiban/board.json");
-    await poll();
-    expect(live.getSnapshot().value.name).toBe("My board");
-  });
-
-  test("a broken file gives the defaults and a problem, which goes away when it is fixed", async () => {
-    await live.start();
-    await outsideWrite("{ nope");
-    await poll();
-    expect(live.getSnapshot().problem).toContain("not valid JSON");
-    await outsideWrite(JSON.stringify({ name: "Fixed" }));
-    await poll();
-    expect(live.getSnapshot()).toEqual({ value: { name: "Fixed", columnIds: [] }, problem: undefined });
-  });
-
-  test("with no change, the snapshot is the same object and nobody is notified", async () => {
-    await outsideWrite(JSON.stringify({ name: "Work" }));
-    await live.start();
-    const before = live.getSnapshot();
-    const count = notified;
-    await poll();
-    await poll();
-    expect(live.getSnapshot()).toBe(before);
-    expect(notified).toBe(count);
-  });
-
-  test("update shows at once and is saved, even twice in the same instant", async () => {
-    await live.start();
-    await live.update({ name: "One" });
-    await live.update({ columnIds: ["a", "b"] }); // same instant: the modified time doesn't change
-    expect(live.getSnapshot().value).toEqual({ name: "One", columnIds: ["a", "b"] });
-    expect(JSON.parse(await fs.readText("koiban/board.json"))).toEqual({ name: "One", columnIds: ["a", "b"] });
-  });
-
-  test("two updates at once both survive", async () => {
-    await live.start();
-    await Promise.all([live.update({ name: "Both" }), live.update({ columnIds: ["x"] })]);
-    expect(live.getSnapshot().value).toEqual({ name: "Both", columnIds: ["x"] });
+  test("the snapshot is the same object until something changes", async () => {
+    const before = single.getSnapshot();
+    await single.refresh();
+    expect(single.getSnapshot()).toBe(before);
+    await single.update({ size: 4 });
+    expect(single.getSnapshot()).not.toBe(before);
   });
 
   test("an invalid update throws and changes nothing", async () => {
-    await live.start();
-    await expect(live.update({ name: 5 } as unknown as { name: string })).rejects.toThrow("name");
-    expect(live.getSnapshot().value.name).toBe("My board");
+    await expect(single.update({ size: "big" } as never)).rejects.toThrow("size");
+    expect(single.getSnapshot().value.size).toBe(3);
   });
 
-  test("update before start still works", async () => {
-    await live.update({ name: "Early" });
-    expect(live.getSnapshot().value.name).toBe("Early");
-  });
-
-  test("stop ends the polling, and an unsubscribed listener is not called", async () => {
-    await live.start();
-    live.stop();
-    await outsideWrite(JSON.stringify({ name: "late" }));
-    await poll();
-    expect(live.getSnapshot().value.name).toBe("My board");
-    const listener = vi.fn();
-    live.subscribe(listener)();
-    await live.update({ name: "x" });
-    expect(listener).not.toHaveBeenCalled();
+  test("a broken device file is reported as a problem", async () => {
+    await fs.writeText("board/devices/phone.json", "{ nope");
+    await single.refresh();
+    expect(single.getSnapshot().problem).toBe("board/devices/phone.json: not valid JSON");
+    expect(single.getSnapshot().value.name).toBe("My board");
   });
 
   test("a schema that cannot produce defaults is rejected", () => {
-    expect(() => new LiveSingle(fs, z.object({ name: z.string() }), "board.json")).toThrow("accept {}");
+    const strict = z.object({ name: z.string() });
+    expect(() => new LiveSingle(new LiveRecords(new RecordCollection(fs, "x", strict, { deviceId: "a" })), strict)).toThrow(
+      "must accept {}",
+    );
   });
 });

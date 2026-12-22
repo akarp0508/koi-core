@@ -4,29 +4,22 @@ import { InMemoryFileSystem, LiveRecords, RecordCollection } from "../src/index"
 
 const taskSchema = z.object({ title: z.string(), done: z.boolean() });
 type Task = z.infer<typeof taskSchema>;
-const INTERVAL = 3000;
 
 describe("LiveRecords", () => {
   let time: number;
   let fs: InMemoryFileSystem;
   let live: LiveRecords<Task>;
-  let notified: number;
+  // Another device writing into the same folder, as if its file had just been synced.
+  let phone: RecordCollection<Task>;
 
-  // Pretends the app was closed for a moment: someone else changes a file, then a poll happens.
-  async function outsideWrite(path: string, text: string) {
-    time += 1000; // a different modified time, as a real edit would have
-    await fs.writeText(path, text);
-  }
-  const poll = () => vi.advanceTimersByTimeAsync(INTERVAL);
-  const titles = () => live.getSnapshot().records.map((record) => record.title);
+  const titles = () => live.getSnapshot().records.map((record) => record.title).sort();
 
-  beforeEach(() => {
-    vi.useFakeTimers();
+  beforeEach(async () => {
     time = 1000;
-    fs = new InMemoryFileSystem(() => time);
-    live = new LiveRecords(new RecordCollection(fs, "tasks", taskSchema), { intervalMs: INTERVAL });
-    notified = 0;
-    live.subscribe(() => notified++);
+    fs = new InMemoryFileSystem(() => time++); // every write gets a new modified time
+    phone = new RecordCollection(fs, "tasks", taskSchema, { deviceId: "phone" });
+    await phone.load();
+    live = new LiveRecords(new RecordCollection(fs, "tasks", taskSchema, { deviceId: "laptop" }), { writeBackMs: 100 });
   });
 
   afterEach(() => {
@@ -35,79 +28,92 @@ describe("LiveRecords", () => {
   });
 
   test("start loads the records that are already there", async () => {
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "first", done: false }));
+    await phone.create({ title: "existing", done: false });
     await live.start();
-    expect(titles()).toEqual(["first"]);
-    expect(notified).toBe(1);
+    expect(titles()).toEqual(["existing"]);
   });
 
-  test("an edit from outside shows up after the next poll", async () => {
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "old", done: false }));
+  test("create, update and remove show up at once, without waiting for the disk", async () => {
     await live.start();
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "new", done: false }));
-    expect(titles()).toEqual(["old"]); // not noticed yet
-    await poll();
+    const saving = live.create({ title: "new", done: false });
     expect(titles()).toEqual(["new"]);
-    expect(notified).toBe(2);
-  });
-
-  test("files added and deleted from outside are noticed", async () => {
-    await live.start();
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "added", done: false }));
-    await poll();
-    expect(titles()).toEqual(["added"]);
-    await fs.remove("tasks/a.json");
-    await poll();
+    const id = await saving;
+    const updating = live.update(id, { done: true });
+    expect(live.getSnapshot().records[0].done).toBe(true);
+    await updating;
+    await live.remove(id);
     expect(titles()).toEqual([]);
   });
 
-  test("a file that breaks is reported, and drops out of the problems when fixed", async () => {
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "ok", done: false }));
+  test("a change from another device shows up after the next check", async () => {
     await live.start();
-    await outsideWrite("tasks/a.json", "{ broken");
-    await poll();
-    expect(titles()).toEqual([]);
-    expect(live.getSnapshot().problems).toEqual([{ file: "tasks/a.json", reason: "not valid JSON" }]);
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "fixed", done: false }));
-    await poll();
-    expect(titles()).toEqual(["fixed"]);
-    expect(live.getSnapshot().problems).toEqual([]);
+    const id = await phone.create({ title: "from phone", done: false });
+    await live.refresh();
+    expect(titles()).toEqual(["from phone"]);
+    await phone.update(id, { title: "renamed on phone" });
+    await live.refresh();
+    expect(titles()).toEqual(["renamed on phone"]);
   });
 
   test("with no change, the snapshot is the same object and nobody is notified", async () => {
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "a", done: false }));
+    await phone.create({ title: "a", done: false });
     await live.start();
     const before = live.getSnapshot();
-    await poll();
-    await poll();
+    let notified = 0;
+    live.subscribe(() => notified++);
+    await live.refresh();
     expect(live.getSnapshot()).toBe(before);
-    expect(notified).toBe(1);
-  });
-
-  test("create, update and remove show up at once, without waiting for a poll", async () => {
-    await live.start();
-    const id = await live.create({ title: "Buy milk", done: false });
-    expect(live.getSnapshot().records).toEqual([{ id, title: "Buy milk", done: false }]);
-    await live.update(id, { done: true }); // same instant as the create: the modified time doesn't change
-    expect(live.getSnapshot().records[0].done).toBe(true);
-    await live.remove(id);
-    expect(live.getSnapshot().records).toEqual([]);
-  });
-
-  test("stop ends the polling", async () => {
-    await live.start();
-    live.stop();
-    await outsideWrite("tasks/a.json", JSON.stringify({ title: "late", done: false }));
-    await poll();
-    expect(titles()).toEqual([]);
+    expect(notified).toBe(0);
   });
 
   test("an unsubscribed listener is no longer called", async () => {
-    const listener = vi.fn();
-    const unsubscribe = live.subscribe(listener);
-    unsubscribe();
     await live.start();
+    let notified = 0;
+    const unsubscribe = live.subscribe(() => notified++);
+    unsubscribe();
     await live.create({ title: "a", done: false });
-    expect(listener).not.toHaveBeenCalled();
+    expect(notified).toBe(0);
+  });
+
+  test("changes from another device are written into this device's file a little later", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await live.start();
+    await phone.create({ title: "from phone", done: false });
+    await live.refresh();
+    expect(await fs.exists("tasks/devices/laptop.json")).toBe(false);
+    await vi.advanceTimersByTimeAsync(150);
+    const own = await fs.readText("tasks/devices/laptop.json");
+    expect(own).toContain("from phone");
+  });
+
+  test("a retired device's file can go: its records stay", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await phone.create({ title: "kept", done: false });
+    await live.start();
+    await vi.advanceTimersByTimeAsync(150); // written into the laptop's own file
+    await fs.remove("tasks/devices/phone.json");
+    await live.refresh();
+    expect(titles()).toEqual(["kept"]);
+  });
+
+  test("a broken device file is reported, and drops out of the problems when fixed or gone", async () => {
+    await live.start();
+    await fs.writeText("tasks/devices/tablet.json", "{ nope");
+    await live.refresh();
+    expect(live.getSnapshot().problems).toEqual([{ file: "tasks/devices/tablet.json", reason: "not valid JSON" }]);
+    await fs.remove("tasks/devices/tablet.json");
+    await live.refresh();
+    expect(live.getSnapshot().problems).toEqual([]);
+  });
+
+  test("polling notices changes on its own, and stop ends it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const polled = new LiveRecords(new RecordCollection(fs, "tasks", taskSchema, { deviceId: "laptop" }), { intervalMs: 1000 });
+    await polled.start();
+    await phone.create({ title: "polled", done: false });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(polled.getSnapshot().records.map((record) => record.title)).toEqual(["polled"]);
+    polled.stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -4,8 +4,8 @@ import { FileNotFoundError } from "./file-system.js";
 import { OneAtATime } from "./one-at-a-time.js";
 
 /**
- * One typed object saved as one JSON file: the settings of a device, or a one-of-a-kind
- * record in the vault (like a board). The schema supplies the defaults, e.g.
+ * One typed object saved as one JSON file, used for a device's own settings (outside the vault,
+ * never synced; synced singles are LiveSingle). The schema supplies the defaults, e.g.
  * z.object({ theme: z.string().default("light") }), so a first start needs no special case.
  */
 export class SingleValue<T extends object> {
