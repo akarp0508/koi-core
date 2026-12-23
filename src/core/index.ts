@@ -15,3 +15,4 @@ export * from "./vault-setup.js";
 export * from "./hybrid-clock.js";
 export * from "./device-id.js";
 export * from "./tools.js";
+export * from "./approvals.js";

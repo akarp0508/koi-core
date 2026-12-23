@@ -1,5 +1,6 @@
-import { AppShell, Button, ThemePicker } from "koi-ui";
-import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
+import { AppShell, Button, ConfirmDialog, ThemePicker } from "koi-ui";
+import { createContext, useContext, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import type { ApprovalChoice, ApprovalQueue } from "../core/approvals.js";
 
 /** What the shell's standard settings need from the app around it. */
 export interface ShellContextValue {
@@ -10,6 +11,8 @@ export interface ShellContextValue {
   deviceId: string;
   /** Opens the picker to switch to another vault folder. */
   changeFolder(): void;
+  /** Where tool calls wait for the user's approval; the shell shows them one by one. */
+  approvals?: ApprovalQueue;
 }
 
 export const ShellContext = createContext<ShellContextValue | undefined>(undefined);
@@ -22,6 +25,36 @@ export interface KoiShellProps {
   /** How navigation looks on a phone: a bottom bar (default) or a drawer. */
   phoneNav?: "bar" | "drawer";
   children: ReactNode;
+}
+
+/** Asks the user to approve the oldest waiting tool call (an agent wants to change something). */
+function ApprovalDialog({ queue }: { queue: ApprovalQueue }) {
+  const pending = useSyncExternalStore(
+    (listener) => queue.subscribe(listener),
+    () => queue.getSnapshot(),
+  );
+  const request = pending[0];
+  if (!request) return null;
+  return (
+    <ConfirmDialog<ApprovalChoice>
+      key={request.id}
+      open
+      title="An agent wants to make a change"
+      summary={request.summary ?? `Run ${request.tool}`}
+      details={`Tool: ${request.tool} · Input: ${JSON.stringify(request.input)}`}
+      choice={{
+        label: "Ask again",
+        defaultValue: "every",
+        options: [
+          { value: "every", label: "Every time" },
+          { value: "session", label: "Not until I close the app" },
+          { value: "always", label: "Never (this device)" },
+        ],
+      }}
+      onConfirm={(choice) => queue.answer(request.id, true, choice)}
+      onReject={() => queue.answer(request.id, false)}
+    />
+  );
 }
 
 const groupStyle: CSSProperties = { display: "grid", gap: "var(--space-3)" };
@@ -82,6 +115,7 @@ export function KoiShell({ nav, settings, phoneNav, children }: KoiShellProps) {
       settings={<SettingsGroups context={context} own={settings} />}
     >
       {children}
+      {context.approvals && <ApprovalDialog queue={context.approvals} />}
     </AppShell>
   );
 }

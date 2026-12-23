@@ -16,6 +16,8 @@ export interface VaultPlatform {
   describeFolder(saved: string): string;
   /** A readable name for this device (host name, phone model), the start of its device id. */
   deviceName(): Promise<string>;
+  /** Flags the window to get the user's attention without taking focus (desktop only), e.g. when a tool waits for approval. */
+  requestAttention?(): void;
 }
 
 /** Where the start-up flow is. The app draws a screen for each. */

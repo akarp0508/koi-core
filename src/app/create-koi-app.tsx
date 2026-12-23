@@ -11,6 +11,7 @@ import { KoiShell } from "./koi-shell.js";
 import { ShellContext, type ShellContextValue } from "./koi-shell.js";
 import { SETTINGS_KEY, type KoiAppSettings } from "./settings.js";
 import { StartupScreen } from "./startup-screen.js";
+import { useApprovalQueue } from "./use-approval-queue.js";
 
 export interface KoiAppConfig<C> extends KoiAppSettings {
   collections: C;
@@ -42,6 +43,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
     const { choose, tryAgain, confirmSetup, setUpAgain, cancel, changeFolder, ...state } = useVaultSetup(platform);
     // The theme is applied here, so the start-up screens have it too; KoiShell offers the picker.
     const { theme, setTheme, themes } = useTheme();
+    const approvals = useApprovalQueue(platform);
     if (state.step !== "ready") {
       return <StartupScreen appName={appName} state={state} actions={{ choose, tryAgain, confirmSetup, setUpAgain, cancel }} />;
     }
@@ -51,10 +53,11 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
       folder: state.folder,
       deviceId: state.deviceId,
       changeFolder: () => void changeFolder(),
+      approvals,
     };
     return (
       <ShellContext.Provider value={shell}>
-        <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback}>{children}</bare.KoiApp>
+        <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback} approvals={approvals}>{children}</bare.KoiApp>
       </ShellContext.Provider>
     );
   }

@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { checkDeclaredName, type CollectionDefinition, type RecordNames, type SingleNames, type ValueOf } from "../core/collections.js";
 import { LiveRecords } from "../core/live-records.js";
 import { HybridClock } from "../core/hybrid-clock.js";
 import { LiveSingle } from "../core/live-single.js";
+import { ApprovalQueue, guardTools } from "../core/approvals.js";
 import { buildToolBox, type ToolBox, type ToolsConfig } from "../core/tools.js";
 import { RecordCollection } from "../core/record-collection.js";
 import type { Vault } from "../core/vault.js";
@@ -14,6 +15,8 @@ interface KoiAppProps {
   /** Names this device's files in the vault (from the start-up flow). */
   deviceId: string;
   fallback?: ReactNode;
+  /** Where tool calls that need the user's approval wait. Default: a queue of its own, which nothing shows. */
+  approvals?: ApprovalQueue;
   children: ReactNode;
 }
 
@@ -39,7 +42,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
   const DataContext = createContext<LiveData | undefined>(undefined);
 
   /** Builds (but does not start) the live objects of every declaration, in the app's folder of the vault. */
-  function build(vault: Vault, deviceId: string): LiveData {
+  function build(vault: Vault, deviceId: string, approvals: ApprovalQueue): LiveData {
     const appFolder = vault.app(config.name);
     const data = { records: new Map(), singles: new Map() } as LiveData;
     // One clock for the whole app, so stamps grow across all its collections.
@@ -52,7 +55,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
       else data.singles.set(name, new LiveSingle(live, definition.schema));
     }
     // The tools act on these live collections once they are loaded.
-    data.tools = buildToolBox(config.collections, config.tools, data);
+    data.tools = guardTools(buildToolBox(config.collections, config.tools, data), approvals);
     return data;
   }
 
@@ -63,13 +66,14 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
    * Shows `fallback` (nothing by default) until everything has loaded, so screens only see real data.
    * If loading fails, the error is thrown during render: wrap the app in an error boundary.
    */
-  function KoiApp({ vault, deviceId, fallback = null, children }: KoiAppProps) {
+  function KoiApp({ vault, deviceId, fallback = null, approvals, children }: KoiAppProps) {
+    const queue = useMemo(() => approvals ?? new ApprovalQueue(), [approvals]);
     const [data, setData] = useState<LiveData | undefined>();
     const [error, setError] = useState<unknown>();
 
     useEffect(() => {
       let current = true;
-      const built = build(vault, deviceId);
+      const built = build(vault, deviceId, queue);
       Promise.all(startable(built).map((live) => live.start())).then(
         () => current && setData(built),
         (failure) => current && setError(failure ?? new Error("Loading the vault failed")),
@@ -77,9 +81,10 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
       return () => {
         current = false;
         for (const live of startable(built)) live.stop();
+        queue.cancelAll(); // tool calls still waiting for an answer fail: nothing is left to run them on
         setData(undefined);
       };
-    }, [vault, deviceId]);
+    }, [vault, deviceId, queue]);
 
     if (error) throw error;
     if (!data) return <>{fallback}</>;
@@ -104,7 +109,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
     return useLiveSingle(live);
   }
 
-  /** The app's tools (generated for the collections, plus the config's own), bound to the loaded data. */
+  /** The app's tools (generated for the collections, plus the config's own), bound to the loaded data. Tools that change data wait for the user's approval first. */
   function useToolBox(): ToolBox {
     return useData("useToolBox").tools;
   }

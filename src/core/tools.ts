@@ -65,6 +65,8 @@ export interface Tool {
   /** JSON Schema of the input. */
   inputSchema: Record<string, unknown>;
   approval: "ask" | "never";
+  /** What is wrong with the input, or undefined if it is fine. */
+  validate(input: unknown): string | undefined;
   /** One sentence describing what this call would do, or undefined if the tool has none (or the input is invalid). */
   summary(input: unknown): Promise<string | undefined>;
   /** Checks the input, runs the tool and returns its result as JSON text, or what went wrong. */
@@ -271,6 +273,10 @@ function makeTool(name: string, definition: ToolDefinition<any, any>, context: T
     description: definition.description,
     inputSchema: jsonSchemaOf(definition.input),
     approval: definition.approval ?? "ask",
+    validate(input) {
+      const parsed = definition.input.safeParse(input ?? {});
+      return parsed.success ? undefined : formatIssues(parsed.error);
+    },
     async summary(input) {
       const parsed = definition.input.safeParse(input);
       if (!parsed.success || !definition.summary) return undefined;

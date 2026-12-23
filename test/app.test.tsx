@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
 import { createKoiApp } from "../src/app/index";
 import { describeAndroidFolder } from "../src/android/platform";
-import { InMemoryFileSystem, records, setUpVault, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, records, setUpVault, type ToolBox, type VaultPlatform } from "../src/index";
 
-const { KoiApp, KoiShell, useCollection } = createKoiApp({
+const { KoiApp, KoiShell, useCollection, useToolBox } = createKoiApp({
   name: "tasks",
   title: "Tasks",
   collections: { tasks: records(z.object({ title: z.string() })) },
@@ -29,6 +29,12 @@ function fakePlatform(folders: Record<string, InMemoryFileSystem>, pick: string)
 }
 
 const click = (name: string) => act(async () => screen.getByRole("button", { name }).click());
+
+// jsdom has no showModal/close for <dialog>.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
 
 afterEach(cleanup);
 
@@ -101,4 +107,58 @@ test("an Android folder address is shown as its folder path", () => {
   });
   expect(describeAndroidFolder(saved)).toBe("Documents/Vault");
   expect(describeAndroidFolder("nonsense")).toBe("the picked folder");
+});
+
+test("a tool call that changes data shows an approval dialog in the shell, and runs after Approve", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  let box: ToolBox | undefined;
+  function GrabTools() {
+    box = useToolBox();
+    return <p>{useCollection("tasks").records.length} tasks</p>;
+  }
+  render(
+    <KoiApp platform={fakePlatform({ vault }, "vault")}>
+      <KoiShell nav={null}><GrabTools /></KoiShell>
+    </KoiApp>,
+  );
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("0 tasks");
+
+  let result: Promise<unknown> | undefined;
+  await act(async () => {
+    result = box!.call("tasks_create", { title: "Via an agent" });
+  });
+  expect(await screen.findByText("An agent wants to make a change")).toBeTruthy();
+  expect(screen.getByText('Create a record in "tasks" (title: "Via an agent")')).toBeTruthy();
+  await click("Approve");
+  expect(await result).toMatchObject({ ok: true });
+  expect(await screen.findByText("1 tasks")).toBeTruthy();
+});
+
+test("Reject in the shell's dialog tells the agent and changes nothing", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  let box: ToolBox | undefined;
+  function GrabTools() {
+    box = useToolBox();
+    return <p>{useCollection("tasks").records.length} tasks</p>;
+  }
+  render(
+    <KoiApp platform={fakePlatform({ vault }, "vault")}>
+      <KoiShell nav={null}><GrabTools /></KoiShell>
+    </KoiApp>,
+  );
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("0 tasks");
+  let result: Promise<unknown> | undefined;
+  await act(async () => {
+    result = box!.call("tasks_create", { title: "No thanks" });
+  });
+  await screen.findByText("An agent wants to make a change");
+  await click("Reject");
+  expect(await result).toEqual({ ok: false, error: "The user rejected this. Nothing was changed." });
+  expect(screen.getByText("0 tasks")).toBeTruthy();
 });

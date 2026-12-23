@@ -11,4 +11,11 @@ export const desktopPlatform: VaultPlatform = {
   configFileSystem: desktopConfigFileSystem,
   describeFolder: (saved) => saved,
   deviceName: desktopDeviceName,
+  // Only when the window is in the background; it bounces the dock icon or flashes the taskbar.
+  requestAttention: () => {
+    if (document.hasFocus()) return;
+    import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow, UserAttentionType }) => getCurrentWindow().requestUserAttention(UserAttentionType.Informational))
+      .catch(() => {}); // a missing permission or a window that is gone is not worth an error
+  },
 };
