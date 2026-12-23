@@ -17,6 +17,10 @@ export class FakeAndroidStorage {
   readDirCalls = 0;
   /** While set, listing any folder fails, like a provider that is not responding. */
   failListings = false;
+  /** How the storage answers an append: does it, refuses it, or (like some providers) overwrites instead. */
+  append: "works" | "throws" | "overwrites" = "works";
+  /** How many appends were asked for. */
+  appendCalls = 0;
   readonly root: FsUri;
 
   constructor() {
@@ -63,9 +67,13 @@ export class FakeAndroidStorage {
       }));
     },
     readTextFile: async (uri: FsUri) => this.entry(uri).text,
-    writeTextFile: async (uri: FsUri, text: string) => {
+    writeTextFile: async (uri: FsUri, text: string, options?: { append?: boolean }) => {
       const entry = this.entry(uri);
-      entry.text = text;
+      if (options?.append) {
+        this.appendCalls++;
+        if (this.append === "throws") throw new Error("This provider does not support append mode");
+      }
+      entry.text = options?.append && this.append === "works" ? entry.text + text : text;
       entry.modified = Date.now();
     },
     copyFile: async (source: FsUri, target: FsUri) => {

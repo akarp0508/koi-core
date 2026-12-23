@@ -30,6 +30,19 @@ describe("AndroidFileSystem", () => {
     fs = freshAndroid();
   });
 
+  for (const append of ["works", "throws", "overwrites"] as const) {
+    test(`appending where the storage's append ${append}: the text is added, and append is only used if it really works`, async () => {
+      holder.storage.append = append;
+      await fs.writeText("prices/devices/phone.jsonl", "1\n");
+      await fs.appendText("prices/devices/phone.jsonl", "2\n");
+      await fs.appendText("prices/devices/phone.jsonl", "3\n");
+      expect(await fs.readText("prices/devices/phone.jsonl")).toBe("1\n2\n3\n");
+      // The check on a scratch file asks once; real appends follow only when it passed.
+      expect(holder.storage.appendCalls).toBe(append === "works" ? 3 : 1);
+      expect(await fs.list(".koi-core")).toEqual([]); // the scratch file is gone
+    });
+  }
+
   test("renaming over an existing file leaves no numbered copy behind", async () => {
     await fs.writeText("tasks/a.json", "old");
     await fs.writeText("tasks/a.json.tmp", "new");
