@@ -63,8 +63,11 @@ export interface ToolContext<C = Record<string, CollectionDefinition>> {
   };
 }
 
-/** A tool an app defines itself (not tied to a collection). */
-export interface ToolDefinition<I = any, C = any> {
+/**
+ * A tool the app defines itself (not tied to a collection). `I` is its input, `C` the app's collections (for a typed `context.collections`),
+ * `R` what `run` gives back (the result type of `useAction`). `toolFor` fills these in for the app.
+ */
+export interface ToolDefinition<I = any, C = any, R = unknown> {
   /** What the tool does, for the agent. */
   description: string;
   /** The shape of the input. Field `.describe(...)` texts reach the agent. */
@@ -73,7 +76,19 @@ export interface ToolDefinition<I = any, C = any> {
   approval?: "ask" | "never";
   /** One sentence for the approval dialog, e.g. `Delete card "Write docs"`. Without it the dialog shows the input. */
   summary?: (input: I, context: ToolContext<C>) => string | Promise<string>;
-  run: (input: I, context: ToolContext<C>) => unknown | Promise<unknown>;
+  run: (input: I, context: ToolContext<C>) => R;
+}
+
+/**
+ * A tool maker for one app's collections, so a tool's `context.collections` is typed and `useAction` gives
+ * the type of what `run` returns:
+ *   import type { collections } from "./data";   // a type-only import: no import loop at run time
+ *   const tool = toolFor<typeof collections>();
+ *   export const aiTools = { boards_add: tool({ description, input, run: ({ name }, { collections }) => collections.boards.create({ name }) }) };
+ * (The empty call is needed because TypeScript can't be given `C` and also work out `I` and `R` in one call.)
+ */
+export function toolFor<C>() {
+  return <I, R>(definition: ToolDefinition<I, C, R>): ToolDefinition<I, C, R> => definition;
 }
 
 /**
@@ -82,13 +97,16 @@ export interface ToolDefinition<I = any, C = any> {
  * a generated one of the same name), and `false` switches a generated tool off, or all the generated tools
  * of a collection when it is the collection's name.
  */
-export type ToolsConfig<C = any> = Record<string, ToolDefinition<any, C> | false | "write">;
+export type ToolsConfig<C = any> = Record<string, ToolDefinition<any, C, any> | false | "write">;
 
 /** The names of the app's own tool definitions in a tools config (not `false` or `"write"` entries). */
-export type ActionNames<T> = { [K in keyof T]: T[K] extends ToolDefinition<any, any> ? K : never }[keyof T] & string;
+export type ActionNames<T> = { [K in keyof T]: T[K] extends ToolDefinition<any, any, any> ? K : never }[keyof T] & string;
 
 /** What an app's own tool takes as input. */
-export type ActionInput<D> = D extends ToolDefinition<infer I, any> ? I : never;
+export type ActionInput<D> = D extends ToolDefinition<infer I, any, any> ? I : never;
+
+/** What an app's own tool gives back: what its `run` returns, awaited (`unknown` for a definition typed without `R`). */
+export type ActionResult<D> = D extends ToolDefinition<any, any, infer R> ? Awaited<R> : never;
 
 export type ToolResult = { ok: true; text: string } | { ok: false; error: string };
 

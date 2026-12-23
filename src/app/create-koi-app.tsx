@@ -26,7 +26,8 @@ export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> exte
    * lets agents change it too, `false` switches tools off, and the app's own definitions add tools that its
    * screens can also run with `useAction`. See `ToolsConfig`.
    */
-  tools?: T;
+  // `& NoInfer<...>` types the parameters of tools written inline here; T itself is taken from the value only.
+  tools?: T & NoInfer<ToolsConfig<C>>;
   /** `false` leaves out the in-app chat (the agent server stays). Only matters for apps that pass `tools`. */
   chat?: false;
   /** What the app is, for AI agents: a sentence or two on the data (e.g. "A kanban board: columns hold cards in order"). Given to the in-app chat and to every agent that connects. */
@@ -48,7 +49,8 @@ export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> exte
  *   // main.tsx: <KoiApp><App /></KoiApp>, and App draws <KoiShell nav={...}>{screen}</KoiShell>
  */
 export function createKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: KoiAppConfig<C, T>) {
-  const bare = createBareKoiApp(config);
+  // Given explicitly: inferred from `config` here, T would become `T & ToolsConfig<C>` and lose the tool names.
+  const bare = createBareKoiApp<C, T>(config);
   const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window, ai: config.tools !== undefined, chat: config.chat };
   (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;
   const appName = config.title ?? config.name;

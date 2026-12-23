@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { createKoiApp as createShellApp } from "../src/app/index";
 import { z } from "zod";
-import { ApprovalQueue, InMemoryFileSystem, Vault, createKoiApp, records, setUpVault, type ToolBox } from "../src/index";
+import { ApprovalQueue, InMemoryFileSystem, Vault, createKoiApp, records, setUpVault, toolFor, type ToolBox } from "../src/index";
 
 const cardSchema = z.object({ title: z.string() });
 const { KoiApp, useToolBox } = createKoiApp({
@@ -52,7 +53,11 @@ const { KoiApp: ActionApp, useAction, useToolBox: useActionToolBox } = createKoi
     add_card: {
       description: "Add a card.",
       input: z.object({ title: z.string().min(1) }),
-      run: async ({ title }, context) => ({ id: await context.collections.cards.create({ title }), title }),
+      run: async ({ title }, context) => {
+        // @ts-expect-error inline tools are typed by the app's collections too
+        void context.collections.boards;
+        return { id: await context.collections.cards.create({ title }), title };
+      },
     },
     cards: false,
   },
@@ -64,7 +69,7 @@ test("useAction runs the app's own tool from a screen: checked like an agent's c
   const vault = await Vault.open(fs);
   const queue = new ApprovalQueue();
 
-  let add: ((input: { title: string }) => Promise<unknown>) | undefined;
+  let add: ((input: { title: string }) => Promise<{ id: string; title: string }>) | undefined;
   let box: ToolBox | undefined;
   function Screen() {
     add = useAction("add_card");
@@ -82,7 +87,7 @@ test("useAction runs the app's own tool from a screen: checked like an agent's c
     render(<ActionApp vault={vault} deviceId="laptop" approvals={queue}><Screen /></ActionApp>);
   });
 
-  const created = (await add!({ title: "From a screen" })) as { id: string; title: string };
+  const created = await add!({ title: "From a screen" }); // typed from the tool's run, no cast
   expect(created.title).toBe("From a screen");
   expect(queue.getSnapshot()).toEqual([]); // nobody was asked
 
@@ -95,4 +100,65 @@ test("useAction runs the app's own tool from a screen: checked like an agent's c
     queue.answer(queue.getSnapshot()[0].id, true);
     expect(await agentCall).toMatchObject({ ok: true });
   });
+});
+
+// An app's tools in their own file: `toolFor` types them from the collections, declared on their own.
+const toolCollections = { cards: records(cardSchema) };
+const tool = toolFor<typeof toolCollections>();
+const ownTools = {
+  add_card: tool({
+    description: "Add a card.",
+    input: z.object({ title: z.string().min(1) }),
+    run: ({ title }, { collections }) => collections.cards.create({ title }), // typed: a cards handle
+  }),
+  rename_card: tool({
+    description: "Rename a card.",
+    input: z.object({ id: z.string(), title: z.string().min(1) }),
+    run: async ({ id, title }, { collections }) => {
+      // @ts-expect-error no such collection
+      void collections.boards;
+      await collections.cards.update(id, { title });
+      return { renamed: id };
+    },
+  }),
+};
+const { KoiApp: ToolForApp, useAction: useToolForAction, useCollection: useToolForCollection } = createKoiApp({ name: "toolfor", collections: toolCollections, tools: ownTools });
+
+test("toolFor: a tool from its own file has typed collections, and useAction gives its result type", async () => {
+  const fs = new InMemoryFileSystem();
+  await setUpVault(fs);
+  const vault = await Vault.open(fs);
+  let add: ((input: { title: string }) => Promise<string>) | undefined;
+  let rename: ((input: { id: string; title: string }) => Promise<{ renamed: string }>) | undefined;
+  let titles: string[] = [];
+  function Screen() {
+    add = useToolForAction("add_card"); // gives the new card's id (a string)
+    rename = useToolForAction("rename_card");
+    // @ts-expect-error the result is { renamed }, not a string
+    const wrong: (input: { id: string; title: string }) => Promise<string> = useToolForAction("rename_card");
+    void wrong;
+    titles = useToolForCollection("cards").records.map((card) => card.title);
+    return null;
+  }
+  await act(async () => {
+    render(<ToolForApp vault={vault} deviceId="laptop"><Screen /></ToolForApp>);
+  });
+  let renamed: { renamed: string } | undefined;
+  await act(async () => {
+    const id = await add!({ title: "Old" });
+    renamed = await rename!({ id, title: "New" });
+    expect(renamed.renamed).toBe(id);
+  });
+  expect(titles).toEqual(["New"]);
+});
+
+// The koi-core/app createKoiApp (with the shell) must keep the tool names and types too.
+const shellApp = createShellApp({ name: "toolfor-shell", collections: toolCollections, tools: ownTools });
+type ShellAction = Parameters<typeof shellApp.useAction>[0];
+const shellActionNames: ShellAction[] = ["add_card", "rename_card"];
+// @ts-expect-error a generated tool is not one of the app's own actions
+const notAnAction: ShellAction = "cards_list";
+test("koi-core/app keeps the app's own tool names", () => {
+  expect(shellActionNames).toHaveLength(2);
+  void notAnAction;
 });

@@ -8,7 +8,7 @@ import type { SeriesRange } from "../core/series-store.js";
 import { HybridClock } from "../core/hybrid-clock.js";
 import { LiveSingle } from "../core/live-single.js";
 import { ApprovalQueue, guardTools } from "../core/approvals.js";
-import { buildToolBox, type ActionInput, type ActionNames, type ToolBox, type ToolsConfig } from "../core/tools.js";
+import { buildToolBox, type ActionInput, type ActionNames, type ActionResult, type ToolBox, type ToolsConfig } from "../core/tools.js";
 import { RecordCollection } from "../core/record-collection.js";
 import { UndoLog } from "../core/undo-log.js";
 import type { Vault } from "../core/vault.js";
@@ -45,7 +45,7 @@ interface KoiAppProps {
  *     collections: { settings: single(...), lists: records(...), tasks: records(...) },
  *   });
  */
-export function createKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: { name: string; collections: C; tools?: T }) {
+export function createKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: { name: string; collections: C; tools?: T & NoInfer<ToolsConfig<C>> }) {
   for (const name of Object.keys(config.collections)) checkDeclaredName(name);
 
   const DataContext = createContext<LiveData | undefined>(undefined);
@@ -165,9 +165,10 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
    * with the same input check, but asking no approval. Gives the tool's value; throws if it fails.
    *   const moveCard = useAction("cards_move");  await moveCard({ id, columnId });
    */
-  function useAction<K extends ActionNames<T>>(name: K): (input: ActionInput<T[K]>) => Promise<unknown> {
+  function useAction<K extends ActionNames<T>>(name: K): (input: ActionInput<T[K]>) => Promise<ActionResult<T[K]>> {
     const { tools } = useData("useAction");
-    return useCallback((input) => tools.run(name, input), [tools, name]);
+    // The tool box gives `unknown`; the value is what the tool's own `run` returned, so its type is ActionResult.
+    return useCallback((input) => tools.run(name, input) as Promise<ActionResult<T[K]>>, [tools, name]);
   }
 
   const internals: AppInternals<C, T> = { config, build, DataContext };
