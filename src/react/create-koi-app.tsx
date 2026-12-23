@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { checkDeclaredName, type CollectionDefinition, type RecordNames, type SingleNames, type ValueOf } from "../core/collections.js";
+import { checkDeclaredName, type CollectionDefinition, type DocumentNames, type RecordNames, type SingleNames, type ValueOf } from "../core/collections.js";
+import { DocumentCollection } from "../core/document-collection.js";
+import { LiveDocuments } from "../core/live-documents.js";
 import { LiveRecords } from "../core/live-records.js";
 import { HybridClock } from "../core/hybrid-clock.js";
 import { LiveSingle } from "../core/live-single.js";
@@ -7,6 +9,7 @@ import { ApprovalQueue, guardTools } from "../core/approvals.js";
 import { buildToolBox, type ActionInput, type ActionNames, type ToolBox, type ToolsConfig } from "../core/tools.js";
 import { RecordCollection } from "../core/record-collection.js";
 import type { Vault } from "../core/vault.js";
+import { useDocuments as useLiveDocuments } from "./use-documents.js";
 import { useRecords } from "./use-records.js";
 import { useSingle as useLiveSingle } from "./use-single.js";
 
@@ -25,6 +28,7 @@ interface KoiAppProps {
 interface LiveData {
   records: Map<string, LiveRecords<any>>;
   singles: Map<string, LiveSingle<any>>;
+  documents: Map<string, LiveDocuments<any>>;
   tools: ToolBox;
 }
 
@@ -44,10 +48,14 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   /** Builds (but does not start) the live objects of every declaration, in the app's folder of the vault. */
   function build(vault: Vault, deviceId: string, approvals: ApprovalQueue): LiveData {
     const appFolder = vault.app(config.name);
-    const data = { records: new Map(), singles: new Map() } as LiveData;
+    const data = { records: new Map(), singles: new Map(), documents: new Map() } as LiveData;
     // One clock for the whole app, so stamps grow across all its collections.
     const clock = new HybridClock(deviceId);
     for (const [name, definition] of Object.entries(config.collections)) {
+      if (definition.kind === "documents") {
+        data.documents.set(name, new LiveDocuments(new DocumentCollection(appFolder, name, definition.schema)));
+        continue;
+      }
       const readAtOnce = definition.kind === "records" ? definition.readAtOnce : undefined;
       const collection = new RecordCollection(appFolder, name, definition.schema, { deviceId, clock, readAtOnce });
       const live = new LiveRecords(collection, { readAtOnce });
@@ -59,7 +67,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return data;
   }
 
-  const startable = (data: LiveData) => [...data.records.values(), ...data.singles.values()];
+  const startable = (data: LiveData) => [...data.records.values(), ...data.singles.values(), ...data.documents.values()];
 
   /**
    * Loads every collection and single of the app from the vault and keeps them up to date.
@@ -103,6 +111,12 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return useRecords(live);
   }
 
+  /** The documents of a collection declared with `documents(...)`, plus create, update and remove. */
+  function useDocuments<K extends DocumentNames<C>>(name: K) {
+    const live = useData("useDocuments").documents.get(name) as LiveDocuments<ValueOf<C[K]>>;
+    return useLiveDocuments(live);
+  }
+
   /** The value of a `single(...)` and an `update` action. */
   function useSingle<K extends SingleNames<C>>(name: K) {
     const live = useData("useSingle").singles.get(name) as LiveSingle<ValueOf<C[K]>>;
@@ -124,5 +138,5 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return useCallback((input) => tools.run(name, input), [tools, name]);
   }
 
-  return { KoiApp, useCollection, useSingle, useToolBox, useAction };
+  return { KoiApp, useCollection, useSingle, useDocuments, useToolBox, useAction };
 }

@@ -331,6 +331,7 @@ export function buildToolBox<C extends Record<string, CollectionDefinition>>(
   const context = makeToolContext<C>(live);
   const definitions = new Map<string, ToolDefinition<any, any>>();
   for (const [name, definition] of Object.entries(collections)) {
+    if (definition.kind === "documents") continue; // no tools for documents yet
     const generated = definition.kind === "records" ? generatedForRecords(name, definition) : generatedForSingle(name, definition);
     // Reading is always generated; changing only for a collection the app opted in with "write".
     const mayWrite = config?.[name] === "write";

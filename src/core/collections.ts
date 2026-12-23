@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { RESERVED_DOCUMENT_FIELDS } from "./document-collection.js";
 
 // `any` below is deliberate: a record type is only known per declaration, and the helper
 // types at the bottom pull it back out again.
@@ -18,7 +19,13 @@ export interface SingleDefinition<T extends object> {
   schema: z.ZodType<T>;
 }
 
-export type CollectionDefinition = RecordsDefinition<any> | SingleDefinition<any>;
+/** Markdown documents, one file each in `<app>/<name>/`; the schema describes the header fields. */
+export interface DocumentsDefinition<T extends object> {
+  kind: "documents";
+  schema: z.ZodType<T>;
+}
+
+export type CollectionDefinition = RecordsDefinition<any> | SingleDefinition<any> | DocumentsDefinition<any>;
 
 /** Declares a list of records, e.g. `cards: records(z.object({ title: z.string() }))`. */
 export function records<T extends object>(
@@ -33,6 +40,19 @@ export function single<T extends object>(schema: z.ZodType<T>): SingleDefinition
   return { kind: "single", schema };
 }
 
+/**
+ * Declares Markdown documents, e.g. `notes: documents(z.object({ title: z.string(), tags: z.array(z.string()).default([]) }))`.
+ * Each document is a `.md` file: the fields are its YAML header and the text under it is the `body`.
+ * The schema can't use the names `id` and `body`.
+ */
+export function documents<T extends object>(schema: z.ZodType<T>): DocumentsDefinition<T> {
+  if ("shape" in schema) {
+    const clash = RESERVED_DOCUMENT_FIELDS.find((name) => name in (schema as unknown as { shape: object }).shape);
+    if (clash) throw new Error(`A document's fields can't be called "${clash}": the file name is the id and the text under the header is the body`);
+  }
+  return { kind: "documents", schema };
+}
+
 /** Throws if a declared name can't be a plain folder or file name inside the app's folder. */
 export function checkDeclaredName(name: string): void {
   if (name === "" || name.startsWith(".") || name.includes("/") || name.includes("\\") ) {
@@ -43,4 +63,5 @@ export function checkDeclaredName(name: string): void {
 // Helpers that give the hooks their types from the declaration.
 export type RecordNames<C> = { [K in keyof C]: C[K] extends RecordsDefinition<any> ? K : never }[keyof C] & string;
 export type SingleNames<C> = { [K in keyof C]: C[K] extends SingleDefinition<any> ? K : never }[keyof C] & string;
-export type ValueOf<D> = D extends RecordsDefinition<infer T> ? T : D extends SingleDefinition<infer T> ? T : never;
+export type DocumentNames<C> = { [K in keyof C]: C[K] extends DocumentsDefinition<any> ? K : never }[keyof C] & string;
+export type ValueOf<D> = D extends RecordsDefinition<infer T> ? T : D extends SingleDefinition<infer T> ? T : D extends DocumentsDefinition<infer T> ? T : never;
