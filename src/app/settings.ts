@@ -8,6 +8,8 @@ export interface KoiAppSettings {
   id?: string;
   /** The desktop window's size at the first start. Default 1100 x 720. */
   window?: { width?: number; height?: number };
+  /** True when the app offers tools to agents (it passed `tools`): its Tauri project then gets the agent server. */
+  ai?: boolean;
 }
 
 /** Where createKoiApp leaves its settings, so the koi-core command can read them after loading data.ts. */

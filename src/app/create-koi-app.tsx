@@ -35,7 +35,7 @@ export interface KoiAppConfig<C> extends KoiAppSettings {
  */
 export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: KoiAppConfig<C>) {
   const bare = createBareKoiApp(config);
-  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window };
+  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window, ai: config.tools !== undefined };
   (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;
   const appName = config.title ?? config.name;
 

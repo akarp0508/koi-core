@@ -10,6 +10,8 @@ export interface AppSettings {
   title: string;
   id: string;
   window: { width: number; height: number };
+  /** Whether the Tauri project gets the agent server. */
+  ai: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function completeSettings(settings: KoiAppSettings | undefined): AppSetti
     title: settings.title ?? settings.name,
     id: settings.id ?? `dev.koi.${settings.name.replaceAll("-", "")}`,
     window: { width: settings.window?.width ?? 1100, height: settings.window?.height ?? 720 },
+    ai: settings.ai ?? false,
   };
 }
 
@@ -60,6 +63,15 @@ export function generateFiles(settings: AppSettings, layout: Layout, templateDir
       .replaceAll("__APP_NAME__", settings.name)
       .replaceAll("__CRATE__", settings.name.replaceAll("-", "_"));
     files.set(`${tauri}/${file}`, text);
+  }
+  // Apps that offer tools to agents get the agent server on top: new files, a fuller lib.rs, more dependencies.
+  if (settings.ai) {
+    const aiDir = join(templateDir, "..", "tauri-ai");
+    for (const file of listFiles(aiDir)) {
+      const text = readFileSync(join(aiDir, file), "utf8");
+      if (file === "Cargo.add.toml") files.set(`${tauri}/Cargo.toml`, files.get(`${tauri}/Cargo.toml`)! + text);
+      else files.set(`${tauri}/${file}`, text);
+    }
   }
   files.set(`${tauri}/tauri.conf.json`, JSON.stringify(tauriConfig(settings, layout, cli, appDir), null, 2) + "\n");
   files.set(`${tauri}/.gitignore`, "/target/\n/gen/schemas\n");

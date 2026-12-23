@@ -31,7 +31,8 @@
     "scripts",
     "tsconfig.app.json",
     "template/app",
-    "template/tauri"
+    "template/tauri",
+    "template/tauri-ai"
   ],
   "scripts": {
     "build": "tsc",

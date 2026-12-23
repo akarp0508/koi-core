@@ -11,6 +11,7 @@ describe("completeSettings", () => {
       title: "my-tasks",
       id: "dev.koi.mytasks",
       window: { width: 1100, height: 720 },
+      ai: false,
     });
   });
 
@@ -36,6 +37,23 @@ describe("generateFiles", () => {
     expect(files.get(".koi/src-tauri/Cargo.toml")).toContain('name = "my-tasks"');
     expect(files.get(".koi/src-tauri/src/main.rs")).toContain("my_tasks_lib::run()");
     expect(files.has(".koi/src-tauri/capabilities/android.json")).toBe(true);
+  });
+
+  test("an app without tools gets no agent server", () => {
+    const files = generateFiles(settings, "generated", templateDir, "/cli.mjs", "/apps/my-tasks");
+    expect(files.has(".koi/src-tauri/src/mcp.rs")).toBe(false);
+    expect(files.get(".koi/src-tauri/Cargo.toml")).not.toContain("rmcp");
+  });
+
+  test("an app with tools gets the agent server, its dependencies and a lib.rs that registers it", () => {
+    const ai = completeSettings({ name: "my-tasks", ai: true });
+    const files = generateFiles(ai, "generated", templateDir, "/cli.mjs", "/apps/my-tasks");
+    expect(files.has(".koi/src-tauri/src/mcp.rs")).toBe(true);
+    expect(files.get(".koi/src-tauri/src/lib.rs")).toContain("mcp::mcp_start");
+    const cargo = files.get(".koi/src-tauri/Cargo.toml")!;
+    expect(cargo).toContain("rmcp");
+    expect(cargo).toContain('name = "my-tasks"');
+    expect(files.has(".koi/src-tauri/Cargo.add.toml")).toBe(false);
   });
 
   test("the ejected layout is the usual Tauri layout in the app", () => {
