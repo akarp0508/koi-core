@@ -85,6 +85,15 @@ describe("RecordModal", () => {
     ]);
   });
 
+  test("Enter in a box adds the record", async () => {
+    const t = await testApp(app);
+    render(<RecordModal collection="cards" title="New card" fields={cardFields} initial={{ columnId: "todo", position: "a" }} onClose={() => {}} />, { wrapper: t.Wrapper });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Quick" } });
+    fireEvent.submit(screen.getByLabelText("Title"));
+    await settle();
+    expect(titles(t)).toEqual(["Quick"]);
+  });
+
   test("the schema's message shows under a box once it has been touched", async () => {
     const t = await testApp(app);
     render(<RecordModal collection="cards" title="New card" fields={cardFields} initial={{ columnId: "todo", position: "a" }} onClose={() => {}} />, { wrapper: t.Wrapper });

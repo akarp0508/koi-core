@@ -122,7 +122,11 @@ export function RecordModalView<T>({ schema, actions, title, record, fields, ini
     };
     return (
       <Modal open title={title} onClose={onClose} actions={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!valid} onClick={add}>Add</Button></>}>
-        {form}
+        {/* Enter in a box adds, like the Add button (a Textarea keeps Enter for new lines). */}
+        <form onSubmit={(event) => { event.preventDefault(); add(); }}>
+          {form}
+          <button type="submit" hidden />
+        </form>
       </Modal>
     );
   }
