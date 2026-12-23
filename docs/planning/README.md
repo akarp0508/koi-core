@@ -159,6 +159,13 @@ Only what the user has agreed. Built up step by step.
 - **Start blank moves, never deletes:** after a ConfirmDialog it moves this app's folder in the vault to `<app>.broken-<date>` (synced like everything else), then opens the app empty with its seeds. A device that still has the app open keeps the data in memory and writes it back with its next save, so the dialog says to close the app on the other devices first. Other apps keep their data; the old files can be looked at or moved back by hand.
 - The plain `KoiApp` from `koi-core` keeps throwing the error, for apps that handle it themselves.
 
+## Fetching from websites (#75)
+
+- **Why:** an app's screens run in a web page, and the browser's CORS rule blocks reading most other sites from it (e.g. share prices from bankier). Requests made by the Rust side aren't under that rule.
+- **Opt in:** `createKoiApp({ ..., network: true })`. The generated Tauri project then gets Tauri's http plugin (desktop and Android), allowed to reach any http and https site; apps without it get no plugin and no permission.
+- **Use:** the app object gives `fetch`, with the same shape as the web's `fetch` (`const { fetch } = app`). In Tauri it goes through the plugin; outside Tauri (tests, a plain browser) it is the normal `fetch`, so tests mock `globalThis.fetch`. Without `network: true` it fails at once with a message saying so.
+- **Checked on desktop and on a phone (Android 16)** with the notes example: the app's `fetch` read a bankier quote page (200, with the price), while a plain `fetch` to the same address was blocked.
+
 ## AI
 
 Agreed (all of them are decided):

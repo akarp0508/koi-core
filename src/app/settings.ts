@@ -12,6 +12,8 @@ export interface KoiAppSettings {
   ai?: boolean;
   /** True (the default when `ai` is true) for the in-app chat; false leaves out its Rust code and its button. */
   chat?: boolean;
+  /** True when the app fetches from websites (`network: true`): its Tauri project then gets the http plugin. */
+  network?: boolean;
 }
 
 /** Where createKoiApp leaves its settings, so the koi-core command can read them after loading data.ts. */

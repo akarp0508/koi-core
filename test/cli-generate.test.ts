@@ -13,6 +13,7 @@ describe("completeSettings", () => {
       window: { width: 1100, height: 720 },
       ai: false,
       chat: false,
+      network: false,
     });
   });
 
@@ -70,6 +71,22 @@ describe("generateFiles", () => {
     expect(without.get(".koi/src-tauri/src/lib.rs")).not.toContain("chat");
     expect(without.get(".koi/src-tauri/src/lib.rs")).toContain("mcp::mcp_result]");
     expect(without.get(".koi/src-tauri/src/lib.rs")).not.toContain("__CHAT");
+  });
+
+  test("network: true adds the http plugin, registered in lib.rs and allowed for any site; without it nothing", () => {
+    for (const ai of [false, true]) {
+      const files = generateFiles(completeSettings({ name: "my-tasks", ai, network: true }), "generated", templateDir, "/cli.mjs", "/a");
+      expect(files.get(".koi/src-tauri/Cargo.toml")).toContain('tauri-plugin-http = "2"');
+      expect(files.get(".koi/src-tauri/src/lib.rs")).toContain("let builder = builder.plugin(tauri_plugin_http::init());\n\n    builder\n        .run(");
+      for (const name of ["desktop", "android"]) {
+        const capability = JSON.parse(files.get(`.koi/src-tauri/capabilities/${name}.json`)!);
+        expect(capability.permissions).toContainEqual({ identifier: "http:default", allow: [{ url: "http://*" }, { url: "https://*" }] });
+      }
+    }
+    const plain = generateFiles(completeSettings({ name: "my-tasks" }), "generated", templateDir, "/cli.mjs", "/a");
+    expect(plain.get(".koi/src-tauri/Cargo.toml")).not.toContain("http");
+    expect(plain.get(".koi/src-tauri/src/lib.rs")).not.toContain("http");
+    expect(plain.get(".koi/src-tauri/capabilities/desktop.json")).not.toContain("http:");
   });
 
   test("the ejected layout is the usual Tauri layout in the app", () => {

@@ -15,6 +15,7 @@ import { KoiShell } from "./koi-shell.js";
 import { ShellContext, type ShellContextValue } from "./koi-shell.js";
 import { SETTINGS_KEY, type KoiAppSettings } from "./settings.js";
 import { StartupScreen } from "./startup-screen.js";
+import { networkFetch } from "./network-fetch.js";
 import { ErrorCatcher, ErrorScreen } from "./error-screen.js";
 import { useApprovalQueue } from "./use-approval-queue.js";
 import { useSharedThemes } from "./use-shared-themes.js";
@@ -32,6 +33,11 @@ export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> exte
   chat?: false;
   /** What the app is, for AI agents: a sentence or two on the data (e.g. "A kanban board: columns hold cards in order"). Given to the in-app chat and to every agent that connects. */
   about?: string;
+  /**
+   * `true` lets the app read websites (e.g. prices from a bank's page) with the app's `fetch`, which the browser's
+   * CORS rule would block for a plain `fetch`. Any http or https site; without it the app has no network plugin.
+   */
+  network?: true;
 }
 
 
@@ -51,7 +57,7 @@ export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> exte
 export function createKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: KoiAppConfig<C, T>) {
   // Given explicitly: inferred from `config` here, T would become `T & ToolsConfig<C>` and lose the tool names.
   const bare = createBareKoiApp<C, T>(config);
-  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window, ai: config.tools !== undefined, chat: config.chat };
+  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window, ai: config.tools !== undefined, chat: config.chat, network: config.network === true };
   (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;
   const appName = config.title ?? config.name;
 
@@ -164,5 +170,8 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     );
   }
 
-  return { ...bare, KoiApp, KoiShell, RecordModal, RecordForm, start, [APP_INTERNALS]: { ...bare[APP_INTERNALS], appName } };
+  /** Like the web's `fetch`, but able to read other sites (needs `network: true`): `await fetch(url)`. */
+  const fetch = networkFetch(appName, config.network === true);
+
+  return { ...bare, KoiApp, KoiShell, RecordModal, RecordForm, start, fetch, [APP_INTERNALS]: { ...bare[APP_INTERNALS], appName } };
 }
