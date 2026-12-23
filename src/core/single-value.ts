@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { FileSystem } from "./file-system.js";
-import { FileNotFoundError } from "./file-system.js";
+import { FileNotFoundError, tempPathFor } from "./file-system.js";
 import { OneAtATime } from "./one-at-a-time.js";
 
 /**
@@ -73,7 +73,7 @@ export class SingleValue<T extends object> {
         throw new Error(result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
       }
       // Temp file then rename, so the file is never half-written.
-      const tempFile = `${this.file}.tmp`;
+      const tempFile = tempPathFor(this.file);
       await this.fileSystem.writeText(tempFile, JSON.stringify(result.data, null, 2) + "\n");
       await this.fileSystem.rename(tempFile, this.file);
       this.values = result.data;

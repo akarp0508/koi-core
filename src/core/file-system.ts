@@ -36,3 +36,12 @@ export class FileNotFoundError extends Error {
     this.name = "FileNotFoundError";
   }
 }
+
+/**
+ * A temp file name next to `path` for writing it safely (write the temp file, then rename it over `path`).
+ * Unique per call, so two writers of the same file (e.g. React running start-up twice in development)
+ * never rename each other's temp file away. Readers skip it: it ends in `.tmp`.
+ */
+export function tempPathFor(path: string): string {
+  return `${path}.${Math.random().toString(36).slice(2, 10)}.tmp`;
+}

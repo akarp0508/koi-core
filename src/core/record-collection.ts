@@ -9,7 +9,7 @@ import {
   type RecordEntries,
   type RecordEntry,
 } from "./device-file.js";
-import { FileNotFoundError, type FileSystem } from "./file-system.js";
+import { FileNotFoundError, tempPathFor, type FileSystem } from "./file-system.js";
 import { HybridClock, SEED_STAMP } from "./hybrid-clock.js";
 import { mapAtOnce } from "./map-at-once.js";
 import { checkMigrations, FIRST_VERSION, migrateEntries, type Migrations } from "./migrations.js";
@@ -244,7 +244,7 @@ export class RecordCollection<T extends object> {
       // Taken before the write: a change made meanwhile sets it again, so it is saved next time.
       this.unsaved = false;
       const path = this.pathOf(this.ownFile);
-      const tempPath = `${path}.tmp`;
+      const tempPath = tempPathFor(path);
       try {
         await this.fileSystem.writeText(tempPath, formatDeviceFile(this.deviceId, this.entries, this.migrations.version));
         await this.fileSystem.rename(tempPath, path);
