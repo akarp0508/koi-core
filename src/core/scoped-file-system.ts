@@ -25,6 +25,10 @@ export class ScopedFileSystem implements FileSystem {
     return this.inner.writeText(this.inside(path), text);
   }
 
+  async appendText(path: string, text: string): Promise<void> {
+    return this.inner.appendText(this.inside(path), text);
+  }
+
   async remove(path: string): Promise<void> {
     return this.inner.remove(this.inside(path));
   }

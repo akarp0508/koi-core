@@ -46,6 +46,11 @@ export class InMemoryFileSystem implements FileSystem {
     this.files.set(path, { text, modified: this.now() });
   }
 
+  async appendText(path: string, text: string): Promise<void> {
+    await this.makeFolder(parentOf(path));
+    this.files.set(path, { text: (this.files.get(path)?.text ?? "") + text, modified: this.now() });
+  }
+
   async remove(path: string): Promise<void> {
     this.files.delete(path);
   }

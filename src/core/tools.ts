@@ -1,6 +1,9 @@
 import { z } from "zod";
-import type { CollectionDefinition, RecordsDefinition, SingleDefinition } from "./collections.js";
+import type { CollectionDefinition, RecordsDefinition, SeriesDefinition, SingleDefinition } from "./collections.js";
 import type { LiveRecords } from "./live-records.js";
+import type { LiveSeries } from "./live-series.js";
+import type { SeriesKey } from "./series-file.js";
+import { pointsInRange, type SeriesRange } from "./series-store.js";
 import type { LiveSingle } from "./live-single.js";
 import type { RecordedChange, UndoLog } from "./undo-log.js";
 
@@ -11,6 +14,7 @@ import type { RecordedChange, UndoLog } from "./undo-log.js";
 export interface LiveCollections {
   records: Map<string, LiveRecords<any>>;
   singles: Map<string, LiveSingle<any>>;
+  series?: Map<string, LiveSeries<any>>;
 }
 
 /** Plain functions on a records collection: the same operations as `useCollection`, usable outside components. */
@@ -31,10 +35,31 @@ export interface SingleHandle<T> {
   update(changes: Partial<T>): Promise<void>;
 }
 
+/**
+ * Plain functions on a series collection. A series is read the first time it is used, so reading is async.
+ * Adding a point whose key exists replaces it.
+ */
+export interface SeriesHandle<T> {
+  /** The names of the series, sorted. */
+  names(): string[];
+  /** The points of a series (sorted by key), or those in `range`. A series that doesn't exist is empty. */
+  points(series: string, range?: SeriesRange): Promise<T[]>;
+  add(series: string, points: T[]): Promise<void>;
+  remove(series: string, keys: SeriesKey[]): Promise<void>;
+  /** Removes every point of the series. */
+  removeSeries(series: string): Promise<void>;
+}
+
 /** What a tool's functions get: a handle for each of the app's collections. */
 export interface ToolContext<C = Record<string, CollectionDefinition>> {
   collections: {
-    [K in keyof C]: C[K] extends RecordsDefinition<infer T> ? RecordsHandle<T> : C[K] extends SingleDefinition<infer T> ? SingleHandle<T> : never;
+    [K in keyof C]: C[K] extends RecordsDefinition<infer T>
+      ? RecordsHandle<T>
+      : C[K] extends SingleDefinition<infer T>
+        ? SingleHandle<T>
+        : C[K] extends SeriesDefinition<infer T>
+          ? SeriesHandle<T>
+          : never;
   };
 }
 
@@ -113,17 +138,29 @@ function singleHandle(live: LiveSingle<any>): SingleHandle<any> {
   return { get: () => live.getSnapshot().value, update: (changes) => live.update(changes) };
 }
 
+function seriesHandle(live: LiveSeries<any>): SeriesHandle<any> {
+  return {
+    names: () => live.names(),
+    points: async (series, range) => pointsInRange((await live.open(series)).snapshot().points, live.key, range),
+    add: (series, points) => live.add(series, points),
+    remove: (series, keys) => live.remove(series, keys),
+    removeSeries: (series) => live.removeSeries(series),
+  };
+}
+
 /** The handles for every collection, bound to the live data. */
 export function makeToolContext<C extends Record<string, CollectionDefinition>>(live: LiveCollections): ToolContext<C> {
   const collections: Record<string, unknown> = {};
   for (const [name, records] of live.records) collections[name] = recordsHandle(records);
   for (const [name, single] of live.singles) collections[name] = singleHandle(single);
+  for (const [name, series] of live.series ?? []) collections[name] = seriesHandle(series);
   return { collections } as ToolContext<C>;
 }
 
 /** The handles of a collection by name; the generated tools know which kind they were made for. */
 const recordsOf = (context: ToolContext<any>, name: string) => context.collections[name] as RecordsHandle<any>;
 const singleOf = (context: ToolContext<any>, name: string) => context.collections[name] as SingleHandle<any>;
+const seriesOf = (context: ToolContext<any>, name: string) => context.collections[name] as SeriesHandle<any>;
 
 /**
  * The object's fields, all optional and with their defaults removed. Zod's own `.partial()` keeps
@@ -283,6 +320,81 @@ function generatedForSingle(name: string, definition: SingleDefinition<any>): Ge
   return generated;
 }
 
+/** The most points `<name>_points` gives in one call. */
+const MAX_POINTS = 500;
+
+/** The generated tools of a series collection: the series, their points, and adding and removing points. */
+function generatedForSeries(name: string, definition: SeriesDefinition<any>): Generated[] {
+  const key = definition.key;
+  const keyValue = z.union([z.string(), z.number()]);
+  const seriesField = z.string().describe(`The name of the series, e.g. one from ${name}_series`);
+  const generated: Generated[] = [
+    {
+      name: `${name}_series`,
+      definition: {
+        description: `List the series of "${name}": each with how many points it has and its first and last "${key}".`,
+        input: z.object({}),
+        approval: "never",
+        run: async (_input, context) => {
+          const handle = seriesOf(context, name);
+          return Promise.all(
+            handle.names().map(async (series) => {
+              const points = await handle.points(series);
+              return { series, points: points.length, first: points[0]?.[key], last: points.at(-1)?.[key] };
+            }),
+          );
+        },
+      },
+    },
+    {
+      name: `${name}_points`,
+      definition: {
+        description:
+          `Get the points of a series of "${name}", sorted by "${key}": those from \`from\` to \`to\` (both included), or the \`last\` few. ` +
+          `At most ${MAX_POINTS} per call (the newest of the range when there are more); the result says how many the range has.`,
+        input: z.object({
+          series: seriesField,
+          from: keyValue.optional().describe(`The first "${key}" to include`),
+          to: keyValue.optional().describe(`The last "${key}" to include`),
+          last: z.number().int().min(1).max(MAX_POINTS).optional().describe("Only the last this many points of the range"),
+        }),
+        approval: "never",
+        run: async ({ series, from, to, last }, context) => {
+          const points = await seriesOf(context, name).points(series, { from, to, last });
+          return { series, total: points.length, points: points.slice(-MAX_POINTS) };
+        },
+      },
+    },
+    {
+      name: `${name}_add`,
+      definition: {
+        description: `Add points to a series of "${name}" (the series is made if it doesn't exist). A point whose "${key}" is already there replaces it.`,
+        input: z.object({ series: seriesField, points: z.array(definition.schema).min(1) }),
+        approval: "ask",
+        summary: ({ series, points }) => `Add ${points.length === 1 ? "a point" : `${points.length} points`} to "${name}" ${series}${points.length === 1 ? ` (${describeFields(points[0])})` : ""}`,
+        run: async ({ series, points }, context) => {
+          await seriesOf(context, name).add(series, points);
+          return { series, added: points.length };
+        },
+      },
+    },
+    {
+      name: `${name}_remove`,
+      definition: {
+        description: `Remove points from a series of "${name}" by their "${key}".`,
+        input: z.object({ series: seriesField, keys: z.array(keyValue).min(1).describe(`The "${key}" of each point to remove`) }),
+        approval: "ask",
+        summary: ({ series, keys }) => `Remove ${keys.length === 1 ? `the point ${JSON.stringify(keys[0])}` : `${keys.length} points`} from "${name}" ${series}`,
+        run: async ({ series, keys }, context) => {
+          await seriesOf(context, name).remove(series, keys);
+          return { series, removed: keys.length };
+        },
+      },
+    },
+  ];
+  return generated;
+}
+
 /** The name of the tool that undoes the newest AI step (see `undoLastTool`). */
 export const UNDO_LAST_TOOL = "undo_last";
 
@@ -378,7 +490,12 @@ export function buildToolBox<C extends Record<string, CollectionDefinition>>(
   const definitions = new Map<string, ToolDefinition<any, any>>();
   for (const [name, definition] of Object.entries(collections)) {
     if (definition.kind === "documents") continue; // no tools for documents yet
-    const generated = definition.kind === "records" ? generatedForRecords(name, definition) : generatedForSingle(name, definition);
+    const generated =
+      definition.kind === "records"
+        ? generatedForRecords(name, definition)
+        : definition.kind === "series"
+          ? generatedForSeries(name, definition)
+          : generatedForSingle(name, definition);
     // Reading is always generated; changing only for a collection the app opted in with "write".
     const mayWrite = config?.[name] === "write";
     for (const tool of generated) if (mayWrite || tool.definition.approval === "never") definitions.set(tool.name, tool.definition);

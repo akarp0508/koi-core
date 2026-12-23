@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { ApprovalQueue, type ApprovalRequest } from "../core/approvals.js";
-import type { CollectionDefinition, DocumentNames, RecordNames, SingleNames, ValueOf } from "../core/collections.js";
+import type { CollectionDefinition, DocumentNames, RecordNames, SeriesNames, SingleNames, ValueOf } from "../core/collections.js";
 import { InMemoryFileSystem } from "../core/in-memory-file-system.js";
 import type { LiveDocuments } from "../core/live-documents.js";
 import type { LiveRecords } from "../core/live-records.js";
+import type { LiveSeries } from "../core/live-series.js";
 import type { LiveSingle } from "../core/live-single.js";
 import type { ToolBox, ToolsConfig } from "../core/tools.js";
 import type { UndoLog } from "../core/undo-log.js";
@@ -36,6 +37,8 @@ export interface TestApp<C extends Record<string, CollectionDefinition>> {
   single<K extends SingleNames<C>>(name: K): LiveSingle<ValueOf<C[K]>>;
   /** The live documents of a `documents(...)` collection. */
   documents<K extends DocumentNames<C>>(name: K): LiveDocuments<ValueOf<C[K]>>;
+  /** The live series of a `series(...)` collection: names, open, add, remove... */
+  series<K extends SeriesNames<C>>(name: K): LiveSeries<ValueOf<C[K]>>;
   /** The app's tool box, as agents get it: calls that change data wait for `approvals`. */
   tools: ToolBox;
   approvals: TestApprovals;
@@ -66,7 +69,7 @@ export async function testApp<C extends Record<string, CollectionDefinition>, T 
   const vault = await Vault.open(files);
   const queue = new ApprovalQueue();
   const data = internals.build(vault, TEST_DEVICE_ID, queue);
-  const live = [...data.records.values(), ...data.singles.values(), ...data.documents.values()];
+  const live = [...data.records.values(), ...data.singles.values(), ...data.documents.values(), ...data.series.values()];
   await Promise.all(live.map((each) => each.start()));
   // One device: nothing else writes into the vault, so there is nothing to check for.
   for (const each of live) each.stop();
@@ -96,6 +99,7 @@ export async function testApp<C extends Record<string, CollectionDefinition>, T 
     records: (name) => declared(data.records, "records", name),
     single: (name) => declared(data.singles, "single", name),
     documents: (name) => declared(data.documents, "documents", name),
+    series: (name) => declared(data.series, "series", name),
     tools: data.tools,
     approvals: testApprovals(queue),
     undo: data.undo,

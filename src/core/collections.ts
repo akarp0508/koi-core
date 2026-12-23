@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { RESERVED_DOCUMENT_FIELDS } from "./document-collection.js";
+import { RESERVED_SERIES_FIELDS } from "./series-file.js";
 import { checkMigrations, FIRST_VERSION, type MigrationStep, type Migrations } from "./migrations.js";
 
 // `any` below is deliberate: a record type is only known per declaration, and the helper
@@ -51,7 +52,15 @@ export interface DocumentsDefinition<T extends object> {
   schema: z.ZodType<T>;
 }
 
-export type CollectionDefinition = RecordsDefinition<any> | SingleDefinition<any> | DocumentsDefinition<any>;
+/** Named series of points, each kept per device in `<app>/<name>/<series>/devices/` (see `series`). */
+export interface SeriesDefinition<T extends object> {
+  kind: "series";
+  schema: z.ZodType<T>;
+  /** The field that tells the points of a series apart, e.g. "at". */
+  key: string;
+}
+
+export type CollectionDefinition = RecordsDefinition<any> | SingleDefinition<any> | DocumentsDefinition<any> | SeriesDefinition<any>;
 
 /**
  * Declares a list of records, e.g. `cards: records(z.object({ title: z.string() }))`.
@@ -91,6 +100,22 @@ export function documents<T extends object>(schema: z.ZodType<T>): DocumentsDefi
   return { kind: "documents", schema };
 }
 
+/**
+ * Declares named series of points, for big histories, e.g. daily prices with one series per stock:
+ * `prices: series(z.object({ at: z.string(), close: z.number() }), { key: "at" })`.
+ * The `key` field tells the points apart (a point added with a key that exists replaces it) and orders them.
+ * A series is read only when a screen or tool opens it. The schema can't use the names `stamp` and `deleted`.
+ */
+export function series<T extends object>(schema: z.ZodType<T>, options: { key: keyof T & string }): SeriesDefinition<T> {
+  if ("shape" in schema) {
+    const shape = (schema as unknown as { shape: object }).shape;
+    const clash = RESERVED_SERIES_FIELDS.find((name) => name in shape);
+    if (clash) throw new Error(`A series point's fields can't be called "${clash}": koi-core uses that name in the files`);
+    if (!(options.key in shape)) throw new Error(`The series key "${options.key}" is not a field of the schema`);
+  }
+  return { kind: "series", schema, key: options.key };
+}
+
 /** Throws if a declared name can't be a plain folder or file name inside the app's folder. */
 export function checkDeclaredName(name: string): void {
   if (name === "" || name.startsWith(".") || name.includes("/") || name.includes("\\") ) {
@@ -102,4 +127,13 @@ export function checkDeclaredName(name: string): void {
 export type RecordNames<C> = { [K in keyof C]: C[K] extends RecordsDefinition<any> ? K : never }[keyof C] & string;
 export type SingleNames<C> = { [K in keyof C]: C[K] extends SingleDefinition<any> ? K : never }[keyof C] & string;
 export type DocumentNames<C> = { [K in keyof C]: C[K] extends DocumentsDefinition<any> ? K : never }[keyof C] & string;
-export type ValueOf<D> = D extends RecordsDefinition<infer T> ? T : D extends SingleDefinition<infer T> ? T : D extends DocumentsDefinition<infer T> ? T : never;
+export type SeriesNames<C> = { [K in keyof C]: C[K] extends SeriesDefinition<any> ? K : never }[keyof C] & string;
+export type ValueOf<D> = D extends RecordsDefinition<infer T>
+  ? T
+  : D extends SingleDefinition<infer T>
+    ? T
+    : D extends DocumentsDefinition<infer T>
+      ? T
+      : D extends SeriesDefinition<infer T>
+        ? T
+        : never;

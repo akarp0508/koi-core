@@ -94,6 +94,24 @@ await update("first", { body: "Changed" });                      // only what is
 
 A document is `{ id, ...fields, body }`, so a schema can't use the names `id` and `body`. The body is kept exactly as written. The newest save wins when two devices change the same file; a conflict copy that a sync tool leaves next to it (`name.sync-conflict-...md`) is not used but listed in `problems`, as are files with a broken header or fields that fail the schema. Everything is loaded at start and updated by checking the files every few seconds, like records.
 
+## Series
+
+Big histories, such as daily prices or a step count, are series: named lists of points told apart by a key field. Each series is one JSON Lines file per device (one point per line), `<app>/<name>/<series>/devices/<device>.jsonl`, so adding a point appends a line instead of rewriting the file.
+
+```tsx
+// data.ts, in collections:
+prices: series(z.object({ at: z.string(), close: z.number() }), { key: "at" }),
+
+// a screen:
+const { points, loading, add, remove, removeSeries } = useSeries("prices", "AAPL", { last: 90 }); // or { from, to } by key
+await add([{ at: "2026-12-22", close: 249.8 }]);   // a point whose key is there already is replaced
+const names = useSeriesNames("prices");             // ["AAPL", "MSFT", ...]
+```
+
+A series is read only when a screen or tool first asks for it (`loading` until then), then kept live like records; the names come from the folders without reading them. Points are sorted by key: numbers by value, text as text (so ISO dates are in time order). Every change is an appended line with a stamp, and devices merge by key, newest wins; a removal is a line that hides the point on every device. When most of this device's lines are replaced ones, its file is rewritten without them. A series exists once it has a point; names use letters, digits, `-`, `_` and `.`. The schema can't use the names `stamp` and `deleted`.
+
+For agents a series collection gets `<name>_series` and `<name>_points` (at most 500 points per call), plus `<name>_add` and `<name>_remove` with `"write"`, which can be undone like other changes.
+
 ## AI agents and the chat (desktop only)
 
 Passing `tools` to `createKoiApp` offers the app's data to AI agents; without it there is no AI at all (no server, no settings section, nothing extra in the generated Tauri project). The user switches it on in the settings popup. Then any MCP client, such as Claude Code, can connect to a server on `localhost` that is protected by a token, and the in-app chat (a `✦ Chat` button in the sidebar, which runs the user's own Claude Code on the app's tools) is available.

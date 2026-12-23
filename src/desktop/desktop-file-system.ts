@@ -41,6 +41,11 @@ export class DesktopFileSystem implements FileSystem {
     await writeTextFile(this.absolute(path), text);
   }
 
+  async appendText(path: string, text: string): Promise<void> {
+    await this.makeFolder(parentOf(path));
+    await writeTextFile(this.absolute(path), text, { append: true });
+  }
+
   async remove(path: string): Promise<void> {
     if (await exists(this.absolute(path))) await remove(this.absolute(path));
   }

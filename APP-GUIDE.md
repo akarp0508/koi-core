@@ -10,7 +10,7 @@ Rules for working on an app made with `koi-core new`. The README of koi-core exp
 
 ## Data
 
-- Every collection is declared in `data.ts` with a Zod schema: `records` (a list), `single` (one value, e.g. settings) or `documents` (Markdown files). Screens read them with `useCollection`, `useSingle` and `useDocuments`.
+- Every collection is declared in `data.ts` with a Zod schema: `records` (a list), `single` (one value, e.g. settings), `documents` (Markdown files) or `series` (big histories of points by a key, e.g. daily prices). Screens read them with `useCollection`, `useSingle`, `useDocuments` and `useSeries` (with a range, e.g. `{ last: 90 }`).
 - Order items with a `position` field on the item (`positionAt`, `positionBetween`, `sortByPosition`), never with a list of ids in a parent.
 - Starting data (default columns, categories) goes in `seed` with fixed ids, never in a first-start hook.
 - When a stored shape changes, bump the collection's `version` and add a `migrate` step from the version before. Moving data between collections is one-time app code, run at start as normal edits.
@@ -26,4 +26,4 @@ Rules for working on an app made with `koi-core new`. The README of koi-core exp
 
 ## Tests
 
-- Use `testApp` from `koi-core/testing`: `const t = await testApp(app)`, data through `t.records` and `t.single`, screens with `render(<Screen />, { wrapper: t.Wrapper })`, tool approvals with `t.approvals`. Don't build vaults or live collections by hand.
+- Use `testApp` from `koi-core/testing`: `const t = await testApp(app)`, data through `t.records`, `t.single` and `t.series`, screens with `render(<Screen />, { wrapper: t.Wrapper })`, tool approvals with `t.approvals`. Don't build vaults or live collections by hand.
