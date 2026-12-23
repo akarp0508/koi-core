@@ -20,3 +20,4 @@ export * from "./agent-server.js";
 export * from "./chat.js";
 export * from "./document-collection.js";
 export * from "./document-file.js";
+export * from "./live-documents.js";

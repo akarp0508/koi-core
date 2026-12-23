@@ -127,6 +127,14 @@ export class DocumentCollection<T extends object> {
     return before !== this.stateOf(name);
   }
 
+  /** Forgets a file that is gone: its document, or its problem. Gives whether anything changed. */
+  forgetFile(name: string): boolean {
+    const before = this.stateOf(name);
+    this.documents.delete(name.slice(0, -".md".length));
+    this.fileProblems.delete(name);
+    return before !== this.stateOf(name);
+  }
+
   /** The usable documents (in a fixed order, by id) and the unusable files. */
   snapshot(): LoadedDocuments<T> {
     const documents = [...this.documents]
