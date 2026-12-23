@@ -110,18 +110,24 @@ test("an Android folder address is shown as its folder path", () => {
   expect(describeAndroidFolder("nonsense")).toBe("the picked folder");
 });
 
+const { KoiApp: WriteApp, KoiShell: WriteShell, useCollection: useWriteCollection, useToolBox: useWriteToolBox } = createKoiApp({
+  name: "write-tasks",
+  collections: { tasks: records(z.object({ title: z.string() })) },
+  tools: { tasks: "write" },
+});
+
 test("a tool call that changes data shows an approval dialog in the shell, and runs after Approve", async () => {
   const vault = new InMemoryFileSystem();
   await setUpVault(vault);
   let box: ToolBox | undefined;
   function GrabTools() {
-    box = useToolBox();
-    return <p>{useCollection("tasks").records.length} tasks</p>;
+    box = useWriteToolBox();
+    return <p>{useWriteCollection("tasks").records.length} tasks</p>;
   }
   render(
-    <KoiApp platform={fakePlatform({ vault }, "vault")}>
-      <KoiShell nav={null}><GrabTools /></KoiShell>
-    </KoiApp>,
+    <WriteApp platform={fakePlatform({ vault }, "vault")}>
+      <WriteShell nav={null}><GrabTools /></WriteShell>
+    </WriteApp>,
   );
   await screen.findByText("Choose a vault folder");
   await click("Choose folder…");
@@ -143,13 +149,13 @@ test("Reject in the shell's dialog tells the agent and changes nothing", async (
   await setUpVault(vault);
   let box: ToolBox | undefined;
   function GrabTools() {
-    box = useToolBox();
-    return <p>{useCollection("tasks").records.length} tasks</p>;
+    box = useWriteToolBox();
+    return <p>{useWriteCollection("tasks").records.length} tasks</p>;
   }
   render(
-    <KoiApp platform={fakePlatform({ vault }, "vault")}>
-      <KoiShell nav={null}><GrabTools /></KoiShell>
-    </KoiApp>,
+    <WriteApp platform={fakePlatform({ vault }, "vault")}>
+      <WriteShell nav={null}><GrabTools /></WriteShell>
+    </WriteApp>,
   );
   await screen.findByText("Choose a vault folder");
   await click("Choose folder…");

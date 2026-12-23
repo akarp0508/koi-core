@@ -9,6 +9,7 @@ const { KoiApp, useToolBox } = createKoiApp({
   name: "koiban",
   collections: { cards: records(cardSchema) },
   tools: {
+    cards: "write",
     cards_delete: false,
     count_cards: { description: "How many cards.", input: z.object({}), approval: "never", run: (_input, context) => context.collections.cards.list().length },
   },

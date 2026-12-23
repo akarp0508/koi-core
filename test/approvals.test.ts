@@ -120,7 +120,7 @@ describe("guardTools", () => {
     await live.start();
     const data: LiveCollections = { records: new Map([["cards", live]]), singles: new Map() };
     queue = new ApprovalQueue();
-    box = guardTools(buildToolBox(collections, undefined, data), queue);
+    box = guardTools(buildToolBox(collections, { cards: "write" }, data), queue);
   });
 
   test("a tool that only reads runs at once", async () => {

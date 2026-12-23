@@ -51,10 +51,12 @@ export interface ToolDefinition<I = any, C = any> {
 }
 
 /**
- * An app's tools config, by tool name: a definition adds a tool (or replaces a generated one of the
- * same name), and `false` switches a generated one off.
+ * An app's tools config. Generated tools only read unless the collection's name is set to `"write"`
+ * (then it also gets create, update and delete). Otherwise by name: a definition adds a tool (or replaces
+ * a generated one of the same name), and `false` switches a generated tool off, or all the generated tools
+ * of a collection when it is the collection's name.
  */
-export type ToolsConfig<C = any> = Record<string, ToolDefinition<any, C> | false>;
+export type ToolsConfig<C = any> = Record<string, ToolDefinition<any, C> | false | "write">;
 
 export type ToolResult = { ok: true; text: string } | { ok: false; error: string };
 
@@ -300,9 +302,10 @@ function makeTool(name: string, definition: ToolDefinition<any, any>, context: T
 }
 
 /**
- * The tools of an app, bound to its live data: for each collection the generated ones
- * (`<name>_list`, `_get`, `_create`, `_update`, `_delete`; a single gets `_get` and `_update`),
- * with the config's tools added, replacing generated ones of the same name, and `false` removing them.
+ * The tools of an app, bound to its live data: for each collection the generated ones (`<name>_list` and
+ * `_get`, plus `_create`, `_update` and `_delete` when the config says "write"; a single gets `_get`, and `_update` with "write"),
+ * with the config's tools added, replacing generated ones of the same name. `false` removes a generated tool by
+ * its name, or all the generated tools of a collection when it is the collection's name.
  */
 export function buildToolBox<C extends Record<string, CollectionDefinition>>(
   collections: C,
@@ -313,11 +316,21 @@ export function buildToolBox<C extends Record<string, CollectionDefinition>>(
   const definitions = new Map<string, ToolDefinition<any, any>>();
   for (const [name, definition] of Object.entries(collections)) {
     const generated = definition.kind === "records" ? generatedForRecords(name, definition) : generatedForSingle(name, definition);
-    for (const tool of generated) definitions.set(tool.name, tool.definition);
+    // Reading is always generated; changing only for a collection the app opted in with "write".
+    const mayWrite = config?.[name] === "write";
+    for (const tool of generated) if (mayWrite || tool.definition.approval === "never") definitions.set(tool.name, tool.definition);
+  }
+  // Switch-offs first, so a collection's generated tools can go while the app's own `cards_add` stays.
+  for (const [name, definition] of Object.entries(config ?? {})) {
+    if (definition !== false) continue;
+    if (name in collections) {
+      for (const tool of [...definitions.keys()]) if (tool.startsWith(`${name}_`)) definitions.delete(tool);
+    } else {
+      definitions.delete(name);
+    }
   }
   for (const [name, definition] of Object.entries(config ?? {})) {
-    if (definition === false) definitions.delete(name);
-    else definitions.set(name, definition);
+    if (typeof definition === "object") definitions.set(name, definition);
   }
 
   const tools = [...definitions].map(([name, definition]) => makeTool(name, definition, context));
