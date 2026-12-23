@@ -9,13 +9,13 @@ Building piece by piece, guided by the plan in `docs/planning/`. Don't write cod
 - `npm run build`: compile to `dist/` (git-ignored, but listed under `files` in `package.json`, so installs from git carry it).
 - `npm test`: run the Vitest tests in `test/`.
 
-Layout: `src/core/` is plain logic with no React, `src/react/` holds the hooks, and `src/index.ts` exports both. `src/app/` is the `koi-core/app` entry (start-up screens on koi-ui, platform picked at run time); `src/desktop/` and `src/android/` are the platform entries. `src/cli/` is the `koi-core` command (`scripts/koi-core.mjs` runs its build): `new` copies `template/app/`, and `dev`/`build`/`android` generate an app's `.koi/` folder from `template/tauri/` and `src/cli/generate.ts`. `src/vite/` and `tsconfig.app.json` are the shared app config.
+Layout: `src/core/` is plain logic with no React, `src/react/` holds the hooks, and `src/index.ts` exports both. `src/app/` is the `koi-core/app` entry (start-up screens on koi-ui, platform picked at run time); `src/desktop/` and `src/android/` are the platform entries. `src/core/tools.ts`, `approvals.ts`, `agent-server.ts` and `chat.ts` are the AI logic, and `template/tauri-ai/` is the Rust that the generated Tauri project gets for apps that pass `tools`. `src/cli/` is the `koi-core` command (`scripts/koi-core.mjs` runs its build): `new` copies `template/app/`, and `dev`/`build`/`android` generate an app's `.koi/` folder from `template/tauri/` and `src/cli/generate.ts`. `src/vite/` and `tsconfig.app.json` are the shared app config.
 
 koi-core is general purpose: keep names, docs and examples generic, not shaped around one app.
 
 ## What it is
 
-koi-core is the data and app-plumbing layer used by several Tauri + React apps. AI support is out of scope for now. See `README.md` and `docs/planning/`.
+koi-core is the data and app-plumbing layer used by several Tauri + React apps. It also offers an app's data to external AI agents as tools (MCP) and an in-app chat that runs the user's own Claude Code; there is no model or API key inside koi-core. See `README.md` and `docs/planning/`.
 
 ## Conventions
 

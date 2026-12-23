@@ -4,7 +4,9 @@ A general-purpose core for Tauri + React apps on desktop (Linux, Windows, macOS)
 
 - **Vault:** the user picks a data folder once, which is synced by any tool (Syncthing, a cloud folder, ...). Several apps can share it; each has its own top-level folder.
 - **Records:** collections declared with Zod schemas. Each device writes only its own file per collection, and the devices' files are merged field by field, so the sync tool never sees two devices writing the same file.
+- **Documents:** Markdown files with a small YAML header, one file each, read and written like records.
 - **Live updates:** changes arriving from other devices show up without a restart.
+- **AI (desktop):** an app can offer its data to AI agents as tools, with the user's approval for every change, and an in-app chat that runs the user's own Claude Code.
 - **Start-up flow:** choosing, checking and setting up the vault, with screens.
 
 See [docs/planning/](docs/planning/README.md) for what is decided and why.
@@ -52,6 +54,49 @@ const { records: notes, create, update, remove } = useCollection("notes");
 ```
 
 On every `dev`, `build` or `android ...` run, koi-core makes the rest in a git-ignored `.koi/` folder: the Tauri project (plugins, permissions, icons), the page and the entry, and it runs Vite with its own settings. So updates reach every app with `npm update`. If an app needs to change those files by hand, `npx koi-core eject` writes them into the app for good. See `examples/notes/` for a small complete app.
+
+## Documents
+
+Notes, articles or anything that is mostly text can be Markdown documents instead of records. Each is one file, `<app>/<name>/<id>.md`, that any editor can open: the fields are a YAML header between `---` lines and the text under it is the body.
+
+```tsx
+// data.ts, in collections:
+notes: documents(z.object({ title: z.string(), tags: z.array(z.string()).default([]) })),
+
+// a screen:
+const { documents, problems, create, update, remove } = useDocuments("notes");
+await create({ id: "first", title: "First", body: "# Hello" });   // the id is optional (else random); it becomes the file name
+await update("first", { body: "Changed" });                      // only what is given changes
+```
+
+A document is `{ id, ...fields, body }`, so a schema can't use the names `id` and `body`. The body is kept exactly as written. The newest save wins when two devices change the same file; a conflict copy that a sync tool leaves next to it (`name.sync-conflict-...md`) is not used but listed in `problems`, as are files with a broken header or fields that fail the schema. Everything is loaded at start and updated by checking the files every few seconds, like records.
+
+## AI agents and the chat (desktop only)
+
+Passing `tools` to `createKoiApp` offers the app's data to AI agents; without it there is no AI at all (no server, no settings section, nothing extra in the generated Tauri project). The user switches it on in the settings popup. Then any MCP client, such as Claude Code, can connect to a server on `localhost` that is protected by a token, and the in-app chat (a `✦ Chat` button in the sidebar, which runs the user's own Claude Code on the app's tools) is available.
+
+```tsx
+createKoiApp({
+  // ...
+  about: "A task list. Each task has a title and can be done.",   // tells agents what the app is
+  tools: {
+    tasks: "write",     // generated tools only read, unless a collection is opted in to create/update/delete
+    settings: false,    // false switches off every tool of a collection (or one tool by its name, e.g. tasks_delete)
+    // The app's own tools: for data whose records have rules the generated tools don't know.
+    tasks_finish: {
+      description: "Mark a task as done.",
+      input: z.object({ id: z.string() }),
+      summary: ({ id }, ctx) => `Finish task "${ctx.collections.tasks.get(id)?.title}"`,   // the approval sentence
+      run: async ({ id }, ctx) => ctx.collections.tasks.update(id, { done: true }),
+    },
+  },
+  // chat: false,       // keep the tools but leave out the in-app chat
+});
+```
+
+- **Approval:** every tool that changes something waits for the user's answer in a dialog, in the app's window (the window is flagged if it is in the background). The user can allow one tool for the session or for good, or all tools until the app closes.
+- **Screens can run the same tools:** `const finish = useAction("tasks_finish")` runs an app's own tool from its screen with no approval, so a screen and an agent do exactly the same thing.
+- **Privacy:** the data a tool returns goes to the model. The chat and agents see only what the tools return.
 
 ## Entry points
 
