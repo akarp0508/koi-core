@@ -1,6 +1,6 @@
-import { Button, Checkbox, Field, Input, Modal, NavGroup, NavItem, Select } from "koi-ui";
+import { Button, Checkbox, Field, Input, NavGroup, NavItem, Select } from "koi-ui";
 import { useState, type FormEvent } from "react";
-import { KoiShell, useCollection, useSingle } from "./data";
+import { KoiShell, RecordModal, useCollection, useSingle } from "./data";
 
 /**
  * The example: note lists in the navigation, the notes of the chosen list in the middle, and the
@@ -56,7 +56,8 @@ export function App() {
       ) : (
         <p style={{ color: "var(--muted)" }}>No lists yet. Add one with “+ New list”.</p>
       )}
-      <NewListModal open={adding} onAdd={addList} onClose={() => setAdding(false)} />
+      {/* Boxes from the lists schema; onSave instead of saving by itself, so the new list gets opened. */}
+      {adding && <RecordModal collection="lists" title="New list" onSave={(list) => addList(list.name)} onClose={() => setAdding(false)} />}
     </KoiShell>
   );
 }
@@ -71,35 +72,6 @@ function SortSetting() {
         <option value="text">A to Z</option>
       </Select>
     </Field>
-  );
-}
-
-function NewListModal({ open, onAdd, onClose }: { open: boolean; onAdd(name: string): void; onClose(): void }) {
-  const [name, setName] = useState("");
-  const submit = (event?: FormEvent) => {
-    event?.preventDefault();
-    if (name.trim() === "") return;
-    onAdd(name.trim());
-    setName("");
-  };
-  return (
-    <Modal
-      open={open}
-      title="New list"
-      onClose={onClose}
-      actions={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={() => submit()}>Add</Button>
-        </>
-      }
-    >
-      <form onSubmit={submit}>
-        <Field label="Name">
-          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
-        </Field>
-      </form>
-    </Modal>
   );
 }
 

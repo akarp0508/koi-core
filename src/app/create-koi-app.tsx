@@ -1,7 +1,8 @@
 import { useTheme } from "koi-ui";
 import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { CollectionDefinition } from "../core/collections.js";
+import type { CollectionDefinition, RecordNames, SingleNames, ValueOf } from "../core/collections.js";
+import { RecordFormView, RecordModalView, type RecordFormProps, type RecordModalProps } from "./record-form.js";
 import type { ApprovalQueue } from "../core/approvals.js";
 import type { ToolsConfig } from "../core/tools.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
@@ -100,6 +101,21 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   }
 
   /**
+   * A dialog that adds a record to `collection` (no `record`) or edits `record`, with boxes from the
+   * collection's schema. It saves through the collection unless `onSave` / `onDelete` are given.
+   *   <RecordModal collection="cards" title="New card" fields={{ description: { long: true } }} onClose={close} />
+   */
+  function RecordModal<K extends RecordNames<C>>({ collection, ...props }: RecordModalProps<ValueOf<C[K]>> & { collection: K }) {
+    const { create, update, remove } = bare.useCollection(collection);
+    return <RecordModalView<ValueOf<C[K]>> schema={config.collections[collection].schema} actions={{ create, update, remove }} {...props} />;
+  }
+
+  /** The boxes for a record of `collection` (or a single's value) without a dialog; the app keeps and saves the values. */
+  function RecordForm<K extends RecordNames<C> | SingleNames<C>>({ collection, ...props }: RecordFormProps<ValueOf<C[K]>> & { collection: K }) {
+    return <RecordFormView<ValueOf<C[K]>> schema={config.collections[collection].schema} {...props} />;
+  }
+
+  /**
    * Starts the app: draws `<App />` inside `<KoiApp>` into the page's `#root` element.
    * The whole of an app's main.tsx:  import "koi-ui/style.css"; start(App);
    */
@@ -115,5 +131,5 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     );
   }
 
-  return { ...bare, KoiApp, KoiShell, start, [APP_INTERNALS]: { ...bare[APP_INTERNALS], appName } };
+  return { ...bare, KoiApp, KoiShell, RecordModal, RecordForm, start, [APP_INTERNALS]: { ...bare[APP_INTERNALS], appName } };
 }

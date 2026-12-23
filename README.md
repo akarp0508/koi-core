@@ -118,6 +118,24 @@ createKoiApp({
 - **Screens can run the same tools:** `const finish = useAction("tasks_finish")` runs an app's own tool from its screen with no approval, so a screen and an agent do exactly the same thing.
 - **Privacy:** the data a tool returns goes to the model. The chat and agents see only what the tools return.
 
+## Record forms
+
+`RecordModal` adds or edits a record with boxes made from the collection's schema (text, number, true/false, `z.enum` choices). Labels come from the field names; exceptions are given where it's used:
+
+```tsx
+export const { useCollection, RecordModal, RecordForm } = app;   // in data.ts
+
+<RecordModal
+  collection="cards"
+  title="New card"                                   // add record={card} to edit it (Delete appears)
+  fields={{ description: { long: true }, columnId: { label: "Column", options: columnChoices }, position: { hidden: true } }}
+  initial={{ columnId: "todo", position: "a" }}
+  onClose={close}
+/>
+```
+
+Edits save on close (or with `save="button"`: Save / Cancel), only the changed, valid fields. `onSave` / `onDelete` replace saving through the collection. `RecordForm` is the same boxes without the dialog (e.g. a single on a settings page); the app keeps and saves its values.
+
 ## Testing an app
 
 `koi-core/testing` gives an app ready for tests: an in-memory vault with every collection loaded (seeds applied), on one device and without polling, so changes show up at once.

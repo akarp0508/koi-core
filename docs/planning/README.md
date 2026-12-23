@@ -101,6 +101,17 @@ Only what the user has agreed. Built up step by step.
 - **Migrated data is written into this device's file on its next save,** not at once.
 - **Moves between collections are app code,** not migrations (e.g. koiban: if a column still has `cardIds`, give its cards `columnId` and `position`, then clear the list). The app runs such a step once at start, as normal edits that sync like any change.
 
+## Record forms (koi-ui #1)
+
+- **`RecordModal` and `RecordForm` live in `koi-core/app`** and come from the app like the hooks (`export const { useCollection, RecordModal } = app`), so they know each collection's schema. They draw koi-ui's Field, Input, Textarea, Select, Checkbox and Modal; koi-ui stays schema-free.
+- **Boxes come from the schema,** in its order: text to Input, number to a number Input, true/false to Checkbox, a pick-one list (`z.enum`) to Select. Lists, nested objects and anything else (e.g. a card's position) get no box. Labels come from field names ("dueDate" becomes "Due date").
+- **Exceptions are given where the form is used,** not in the schema: `fields={{ description: { long: true }, columnId: { label: "Column", options: columnChoices } }}` (long text becomes a Textarea; `options` makes a Select, e.g. a pick from another collection).
+- **`initial` gives starting values** for a new record, also for fields without a box (e.g. `position`).
+- **New** (no `record`): Cancel and Add, Add greyed out while anything is wrong. **Edit** (`record={card}`): Delete appears, and the app chooses how saving works: on close (the default, any way of closing keeps the changes) or `save="button"` (Save and Cancel).
+- **Wrong input shows the schema's message under the field** once it has been touched (apps write friendly ones, e.g. `z.string().min(1, "Give it a title")`).
+- **It saves through the collection by itself** (create, update, remove); `onSave={(values) => ...}` replaces that for apps with their own rules (e.g. a tool run with `useAction`).
+- **`RecordForm` is the same fields without the dialog,** for a settings page or a side panel.
+
 ## AI
 
 Agreed (all of them are decided):

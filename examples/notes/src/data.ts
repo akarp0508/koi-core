@@ -4,7 +4,7 @@ import { z } from "zod";
 
 // Note lists, shown in the navigation.
 export const listSchema = z.object({
-  name: z.string(),
+  name: z.string().trim().min(1, "Give the list a name"),
 });
 
 // Notes: each belongs to one list (by its id).
@@ -31,4 +31,4 @@ export const app = createKoiApp({
   },
 });
 
-export const { start, KoiShell, useCollection, useSingle } = app;
+export const { start, KoiShell, RecordModal, useCollection, useSingle } = app;
