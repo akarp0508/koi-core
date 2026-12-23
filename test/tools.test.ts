@@ -109,8 +109,8 @@ describe("generated tools", () => {
   test("generated tools describe themselves for the approval dialog", async () => {
     const { id } = parse(await box.call("cards_create", { title: "Write docs" }));
     expect(await box.summary("cards_create", { title: "New" })).toBe('Create a record in "cards" (title: "New", done: false)');
-    expect(await box.summary("cards_update", { id, title: "Renamed" })).toBe(`Change record ${id} in "cards" (title: "Write docs", done: false): title: "Renamed"`);
-    expect(await box.summary("cards_delete", { id })).toBe(`Delete record ${id} from "cards" (title: "Write docs", done: false)`);
+    expect(await box.summary("cards_update", { id, title: "Renamed" })).toBe('Change a record in "cards" (title: "Write docs", done: false): title: "Renamed"');
+    expect(await box.summary("cards_delete", { id })).toBe('Delete from "cards": title: "Write docs", done: false');
     expect(await box.summary("cards_list", {})).toBeUndefined();
     expect(await box.summary("cards_update", { title: "no id" })).toBeUndefined(); // invalid input has no summary
   });

@@ -186,7 +186,7 @@ function generatedForRecords(name: string, definition: RecordsDefinition<any>): 
         approval: "ask",
         summary: ({ id }, context) => {
           const record = recordsOf(context, name).get(id);
-          return record ? `Delete record ${id} from "${name}" (${describeFields(record)})` : `Delete record ${id} from "${name}"`;
+          return record ? `Delete from "${name}": ${describeFields(record)}` : `Delete a record from "${name}" that does not exist`;
         },
         run: async ({ id }, context) => {
           const record = recordsOf(context, name).get(id);
@@ -222,8 +222,8 @@ function generatedForRecords(name: string, definition: RecordsDefinition<any>): 
           approval: "ask",
           summary: ({ id, ...changes }, context) => {
             const record = recordsOf(context, name).get(id);
-            const what = record ? ` (${describeFields(record)})` : "";
-            return `Change record ${id} in "${name}"${what}: ${describeFields(changes)}`;
+            const which = record ? ` (${describeFields(record)})` : "";
+            return `Change a record in "${name}"${which}: ${describeFields(changes)}`;
           },
           run: async ({ id, ...changes }, context) => {
             await recordsOf(context, name).update(id, changes);

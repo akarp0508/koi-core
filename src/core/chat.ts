@@ -25,6 +25,8 @@ export interface ChatEntry {
   id: string;
   role: "user" | "agent" | "note";
   text: string;
+  /** Shown when the person expands a note: what a tool was given and what it returned. */
+  details?: string;
 }
 
 export interface ChatState {
@@ -58,6 +60,8 @@ export class ChatSession {
   private currentAgent: string | undefined;
   private gotText = false;
   private gotResult = false;
+  // The note of each tool call, by the call's id, so its input and result can be added to it.
+  private toolNotes = new Map<string, string>();
 
   constructor(
     private api: ChatApi,
@@ -104,6 +108,7 @@ export class ChatSession {
     this.gotText = false;
     this.gotResult = false;
     this.early = [];
+    this.toolNotes.clear();
     this.starting = true;
     this.set({ messages: [...this.state.messages, { id: this.newId(), role: "user", text }], busy: true });
     try {
@@ -158,6 +163,7 @@ export class ChatSession {
     }
     if (data.type === "system" && data.subtype === "init") return this.remember(data.session_id);
     if (data.type === "stream_event") return this.parseStreamEvent(data.event ?? {});
+    if (data.type === "assistant" || data.type === "user") return this.parseToolDetails(data.message?.content);
     if (data.type === "result") {
       this.gotResult = true;
       if (data.is_error) {
@@ -174,10 +180,33 @@ export class ChatSession {
     if (event.type === "message_start") this.currentAgent = undefined;
     else if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
       this.currentAgent = undefined;
-      this.note(`Used ${toolName(String(event.content_block.name))}`);
+      const id = this.note(`Used ${toolName(String(event.content_block.name))}`);
+      this.toolNotes.set(String(event.content_block.id), id);
     } else if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
       this.appendAgent(String(event.delta.text));
     }
+  }
+
+  /** The complete tool call (what it was given) and its result arrive in whole messages after the stream. */
+  private parseToolDetails(content: unknown): void {
+    if (!Array.isArray(content)) return;
+    for (const block of content) {
+      if (block?.type === "tool_use") {
+        this.addDetails(String(block.id), `Input:\n${JSON.stringify(block.input ?? {}, null, 2)}`);
+      } else if (block?.type === "tool_result") {
+        const text = Array.isArray(block.content) ? block.content.map((part: { text?: string }) => part.text ?? "").join("\n") : String(block.content ?? "");
+        this.addDetails(String(block.tool_use_id), `${block.is_error ? "Error" : "Result"}:\n${text}`);
+      }
+    }
+  }
+
+  private addDetails(toolUseId: string, text: string): void {
+    const noteId = this.toolNotes.get(toolUseId);
+    if (!noteId) return;
+    this.set({
+      ...this.state,
+      messages: this.state.messages.map((message) => (message.id === noteId ? { ...message, details: message.details ? `${message.details}\n\n${text}` : text } : message)),
+    });
   }
 
   private appendAgent(text: string): void {
@@ -191,9 +220,12 @@ export class ChatSession {
     this.set({ ...this.state, messages: this.state.messages.map((message) => (message.id === id ? { ...message, text: message.text + text } : message)) });
   }
 
-  private note(text: string): void {
+  /** Adds a note and gives its id. */
+  private note(text: string): string {
     this.currentAgent = undefined;
-    this.set({ ...this.state, messages: [...this.state.messages, { id: this.newId(), role: "note", text }] });
+    const id = this.newId();
+    this.set({ ...this.state, messages: [...this.state.messages, { id, role: "note", text }] });
+    return id;
   }
 
   private remember(session: unknown): void {

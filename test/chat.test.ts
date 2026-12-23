@@ -72,6 +72,18 @@ describe("ChatSession", () => {
     ]);
   });
 
+  test("a tool note gets what the tool was given and what it returned, to show when expanded", async () => {
+    const { chat, line, end } = await setup();
+    await chat.send("List");
+    line({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "tool_use", id: "tu1", name: "mcp__app__cards_list" } } });
+    line({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu1", name: "mcp__app__cards_list", input: { limit: 5 } }] } });
+    line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: [{ type: "text", text: '{"total":1}' }] }] } });
+    end();
+    const note = chat.getSnapshot().messages.find((m) => m.role === "note")!;
+    expect(note.text).toBe("Used cards_list");
+    expect(note.details).toBe('Input:\n{\n  "limit": 5\n}\n\nResult:\n{"total":1}');
+  });
+
   test("a result without streamed text still shows the answer", async () => {
     const { chat, line, end } = await setup();
     await chat.send("Hi");
