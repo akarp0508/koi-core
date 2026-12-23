@@ -167,7 +167,7 @@ export const { useCollection, RecordModal, RecordForm } = app;   // in data.ts
 />
 ```
 
-Edits save on close (or with `save="button"`: Save / Cancel), only the changed, valid fields. `onSave` / `onDelete` replace saving through the collection. `RecordForm` is the same boxes without the dialog (e.g. a single on a settings page); the app keeps and saves its values.
+Edits save on close (or with `save="button"`: Save / Cancel), only the changed, valid fields. A hidden field starts empty like a box (`""`, `false`, its default); give it a real value with `initial`. `onSave` / `onDelete` replace saving through the collection; what they return is ignored, so a tool can be passed straight in: `onSave={({ title }) => addCard({ title })}`. `RecordForm` is the same boxes without the dialog (e.g. a single on a settings page); the app keeps and saves its values.
 
 ## A guide for Claude
 

@@ -88,6 +88,13 @@ export function formFields(schema: z.ZodType, settings: Record<string, FieldSett
   return fields;
 }
 
+/** The same settings with no field hidden: for the starting values, which hidden fields need too. */
+export function unhidden<S extends FieldSettings>(settings: Record<string, S | undefined> = {}): Record<string, S> {
+  const all: Record<string, S> = {};
+  for (const [name, own] of Object.entries(settings)) if (own) all[name] = { ...own, hidden: false };
+  return all;
+}
+
 /**
  * The starting values of a new record: what an empty box means (text "", a checkbox false), then the
  * schema's defaults, then `initial`.

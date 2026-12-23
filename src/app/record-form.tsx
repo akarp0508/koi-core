@@ -1,7 +1,7 @@
 import { Button, Checkbox, Field, Input, Modal, Select, Textarea } from "koi-ui";
 import { useState } from "react";
 import type { z } from "zod";
-import { fieldErrors, formFields, startingValues, type FieldsSettings, type FormField } from "./record-fields.js";
+import { fieldErrors, formFields, startingValues, unhidden, type FieldsSettings, type FormField } from "./record-fields.js";
 
 type Values = Record<string, unknown>;
 
@@ -83,9 +83,9 @@ export interface RecordModalProps<T> {
   /** How editing saves: when the modal closes, any way (default), or only with a Save button. */
   save?: "close" | "button";
   /** Replaces saving through the collection: gets the checked values, and for an edit the changed fields. */
-  onSave?: (values: T, changes: Partial<T>) => void | Promise<void>;
+  onSave?: (values: T, changes: Partial<T>) => unknown;
   /** Replaces deleting through the collection. */
-  onDelete?: (id: string) => void | Promise<void>;
+  onDelete?: (id: string) => unknown;
   onClose: () => void;
 }
 
@@ -105,7 +105,8 @@ const report = (saving: unknown) => void Promise.resolve(saving).catch((error) =
  */
 export function RecordModalView<T>({ schema, actions, title, record, fields, initial, save = "close", onSave, onDelete, onClose }: RecordModalProps<T> & { schema: z.ZodType; actions: RecordActions<T> }) {
   const [values, setValues] = useState<Values>(() => {
-    if (!record) return startingValues(schema, formFields(schema, fields as Record<string, never>), initial as Values);
+    // Hidden fields start empty like the others (text "", false), so they don't block Add for want of a value.
+    if (!record) return startingValues(schema, formFields(schema, unhidden(fields as Record<string, never>)), initial as Values);
     const { id: _id, ...stored } = record as Values;
     return stored;
   });
