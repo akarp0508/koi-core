@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FileNotFoundError, type FileSystem } from "./file-system.js";
+import { startPolling } from "./polling.js";
 
 /**
  * A theme file in the vault's shared area, `.koi-core/shared/themes/<id>.json`, for every app:
@@ -32,7 +33,7 @@ export class LiveThemes {
   private snapshot: LoadedThemes = { themes: [], problems: [] };
   private read = new Map<string, { modified: number; result: ThemeFileData | string }>();
   private listeners = new Set<() => void>();
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopPolling: (() => void) | undefined;
   private checking = false;
 
   constructor(private fs: FileSystem, private intervalMs = 3000) {}
@@ -40,12 +41,12 @@ export class LiveThemes {
   /** Reads the folder, then keeps checking it. */
   async start(): Promise<void> {
     await this.refresh();
-    this.timer ??= setInterval(() => void this.refresh().catch(() => {}), this.intervalMs);
+    this.stopPolling ??= startPolling("themes", this.intervalMs, () => this.refresh());
   }
 
   stop(): void {
-    clearInterval(this.timer);
-    this.timer = undefined;
+    this.stopPolling?.();
+    this.stopPolling = undefined;
   }
 
   getSnapshot(): LoadedThemes {

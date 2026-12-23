@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { FileNotFoundError, type FileEntry, type FileSystem } from "./file-system.js";
 import type { HybridClock } from "./hybrid-clock.js";
 import { OneAtATime } from "./one-at-a-time.js";
+import { startPolling } from "./polling.js";
 import type { SeriesKey } from "./series-file.js";
 import { SeriesStore, type LoadedSeries } from "./series-store.js";
 
@@ -38,7 +39,7 @@ export class LiveSeries<T> {
   private folders: string[] = [];
   private namesValue: string[] = [];
   private listeners = new Set<() => void>();
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopPolling: (() => void) | undefined;
   private checks = new OneAtATime();
 
   constructor(private fs: FileSystem, readonly name: string, private options: LiveSeriesOptions<T>) {}
@@ -50,15 +51,15 @@ export class LiveSeries<T> {
 
   /** Lists the series, then keeps looking for changes. Does nothing if already started. */
   async start(): Promise<void> {
-    if (this.timer !== undefined) return;
-    this.timer = setInterval(() => void this.refresh().catch(() => {}), this.options.intervalMs ?? 3000);
+    if (this.stopPolling !== undefined) return;
+    this.stopPolling = startPolling(this.name, this.options.intervalMs ?? 3000, () => this.refresh());
     await this.checks.run(() => this.listFolders());
     this.publish();
   }
 
   stop(): void {
-    clearInterval(this.timer);
-    this.timer = undefined;
+    this.stopPolling?.();
+    this.stopPolling = undefined;
   }
 
   /** Looks for new series and for changes in the open ones now. */

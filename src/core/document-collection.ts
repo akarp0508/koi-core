@@ -56,7 +56,8 @@ export class DocumentCollection<T extends object> {
 
   constructor(
     private fileSystem: FileSystem,
-    private folder: string,
+    /** The collection's folder, e.g. "notes". */
+    readonly folder: string,
     private schema: z.ZodType<T>,
     private readAtOnce = 8,
   ) {
