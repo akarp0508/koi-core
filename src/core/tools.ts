@@ -1,5 +1,7 @@
 import { z } from "zod";
-import type { CollectionDefinition, RecordsDefinition, SeriesDefinition, SingleDefinition } from "./collections.js";
+import type { CollectionDefinition, DocumentsDefinition, RecordsDefinition, SeriesDefinition, SingleDefinition } from "./collections.js";
+import type { StoredDocument } from "./document-collection.js";
+import type { LiveDocuments } from "./live-documents.js";
 import type { LiveRecords } from "./live-records.js";
 import type { LiveSeries } from "./live-series.js";
 import type { SeriesKey } from "./series-file.js";
@@ -15,6 +17,7 @@ export interface LiveCollections {
   records: Map<string, LiveRecords<any>>;
   singles: Map<string, LiveSingle<any>>;
   series?: Map<string, LiveSeries<any>>;
+  documents?: Map<string, LiveDocuments<any>>;
 }
 
 /** Plain functions on a records collection: the same operations as `useCollection`, usable outside components. */
@@ -25,6 +28,18 @@ export interface RecordsHandle<T> {
   create(fields: T): Promise<string>;
   /** Changes only the given fields. Throws if there is no such record. */
   update(id: string, changes: Partial<T>): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
+/** Plain functions on a documents collection. A document is its fields plus `body`, the Markdown text. */
+export interface DocumentsHandle<T> {
+  /** Every document, sorted by id. */
+  list(): StoredDocument<T>[];
+  get(id: string): StoredDocument<T> | undefined;
+  /** Adds a document (`id` becomes its file name; a random one if left out). Gives the id. */
+  create(input: T & { id?: string; body?: string }): Promise<string>;
+  /** Changes only the given fields and/or the body. Throws if there is no such document. */
+  update(id: string, changes: Partial<T> & { body?: string }): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -59,7 +74,9 @@ export interface ToolContext<C = Record<string, CollectionDefinition>> {
         ? SingleHandle<T>
         : C[K] extends SeriesDefinition<infer T>
           ? SeriesHandle<T>
-          : never;
+          : C[K] extends DocumentsDefinition<infer T>
+            ? DocumentsHandle<T>
+            : never;
   };
 }
 
@@ -166,12 +183,23 @@ function seriesHandle(live: LiveSeries<any>): SeriesHandle<any> {
   };
 }
 
+function documentsHandle(live: LiveDocuments<any>): DocumentsHandle<any> {
+  return {
+    list: () => [...live.getSnapshot().documents].sort((a, b) => a.id.localeCompare(b.id)),
+    get: (id) => live.get(id),
+    create: (input) => live.create(input),
+    update: (id, changes) => live.update(id, changes),
+    remove: (id) => live.remove(id),
+  };
+}
+
 /** The handles for every collection, bound to the live data. */
 export function makeToolContext<C extends Record<string, CollectionDefinition>>(live: LiveCollections): ToolContext<C> {
   const collections: Record<string, unknown> = {};
   for (const [name, records] of live.records) collections[name] = recordsHandle(records);
   for (const [name, single] of live.singles) collections[name] = singleHandle(single);
   for (const [name, series] of live.series ?? []) collections[name] = seriesHandle(series);
+  for (const [name, documents] of live.documents ?? []) collections[name] = documentsHandle(documents);
   return { collections } as ToolContext<C>;
 }
 
@@ -179,6 +207,7 @@ export function makeToolContext<C extends Record<string, CollectionDefinition>>(
 const recordsOf = (context: ToolContext<any>, name: string) => context.collections[name] as RecordsHandle<any>;
 const singleOf = (context: ToolContext<any>, name: string) => context.collections[name] as SingleHandle<any>;
 const seriesOf = (context: ToolContext<any>, name: string) => context.collections[name] as SeriesHandle<any>;
+const documentsOf = (context: ToolContext<any>, name: string) => context.collections[name] as DocumentsHandle<any>;
 
 /**
  * The object's fields, all optional and with their defaults removed. Zod's own `.partial()` keeps
@@ -413,6 +442,110 @@ function generatedForSeries(name: string, definition: SeriesDefinition<any>): Ge
   return generated;
 }
 
+/** How much of a document's body `<name>_list` shows. */
+const PREVIEW_LENGTH = 200;
+
+/** A document for a list: its fields and the start of its body. */
+function listed({ body, ...fields }: StoredDocument<Record<string, unknown>>) {
+  return { ...fields, preview: body.length > PREVIEW_LENGTH ? `${body.slice(0, PREVIEW_LENGTH)}…` : body };
+}
+
+/** Whether `text` is in a document's fields or body, case ignored. */
+function contains(document: StoredDocument<Record<string, unknown>>, text: string): boolean {
+  const wanted = text.toLowerCase();
+  return Object.values(document).some((value) => value !== undefined && (typeof value === "string" ? value : JSON.stringify(value)).toLowerCase().includes(wanted));
+}
+
+/** The generated tools of a documents collection. Create and update need a `z.object` schema, to know the fields. */
+function generatedForDocuments(name: string, definition: DocumentsDefinition<any>): Generated[] {
+  const idField = z.string().describe("The id of the document (its file name without .md)");
+  const find = (context: ToolContext<any>, id: string) => {
+    const document = documentsOf(context, name).get(id);
+    if (!document) throw new Error(`No document ${id} in "${name}"`);
+    return document;
+  };
+  const generated: Generated[] = [
+    {
+      name: `${name}_list`,
+      definition: {
+        description:
+          `List the documents of "${name}" (Markdown text with fields): each with its fields and the first ${PREVIEW_LENGTH} characters of its body, ` +
+          `up to \`limit\` from \`offset\`, sorted by id, keeping only those whose fields equal \`where\` and that contain \`text\`. Use ${name}_get for the whole body.`,
+        input: z.object({
+          where: z.record(z.string(), z.unknown()).optional().describe("Keep only documents whose fields equal these values"),
+          text: z.string().min(1).optional().describe("Keep only documents whose fields or body contain this (case ignored)"),
+          limit: z.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT).describe(`How many documents at most (default ${DEFAULT_LIMIT}, up to ${MAX_LIMIT})`),
+          offset: z.number().int().min(0).default(0).describe("How many matching documents to skip"),
+        }),
+        approval: "never",
+        run: ({ where, text, limit, offset }, context) => {
+          const matching = documentsOf(context, name)
+            .list()
+            .filter((document) => (!where || matches(document, where)) && (!text || contains(document, text)));
+          return { total: matching.length, offset, limit, documents: matching.slice(offset, offset + limit).map(listed) };
+        },
+      },
+    },
+    {
+      name: `${name}_get`,
+      definition: {
+        description: `Get one document of "${name}" by its id: its fields and its whole body.`,
+        input: z.object({ id: idField }),
+        approval: "never",
+        run: ({ id }, context) => find(context, id),
+      },
+    },
+    {
+      name: `${name}_delete`,
+      definition: {
+        description: `Delete a document of "${name}" by its id.`,
+        input: z.object({ id: idField }),
+        approval: "ask",
+        summary: ({ id }, context) => (documentsOf(context, name).get(id) ? `Delete document "${id}" from "${name}"` : `Delete a document from "${name}" that does not exist`),
+        run: async ({ id }, context) => {
+          const document = find(context, id);
+          await documentsOf(context, name).remove(id);
+          return { deleted: listed(document) };
+        },
+      },
+    },
+  ];
+
+  if (definition.schema instanceof z.ZodObject) {
+    const body = z.string().describe("The Markdown text under the fields");
+    generated.push(
+      {
+        name: `${name}_create`,
+        definition: {
+          description: `Create a document in "${name}". \`id\` becomes its file name (letters, digits, - and _); leave it out for a random one. Returns the document.`,
+          input: definition.schema.extend({ id: idField.optional(), body: body.optional() }),
+          approval: "ask",
+          summary: ({ id, body: _body, ...fields }) => `Create document${id ? ` "${id}"` : ""} in "${name}" (${describeFields(fields)})`,
+          run: async (input, context) => documentsOf(context, name).get(await documentsOf(context, name).create(input)),
+        },
+      },
+      {
+        name: `${name}_update`,
+        definition: {
+          description: `Change a document in "${name}": only the fields you give change; \`body\`, if given, replaces the whole text. Returns the document.`,
+          input: partialWithoutDefaults(definition.schema).extend({ id: idField, body: body.optional() }),
+          approval: "ask",
+          summary: ({ id, body: newBody, ...fields }) => {
+            const parts = [Object.keys(fields).length > 0 ? describeFields(fields) : undefined, newBody !== undefined ? "new text" : undefined].filter(Boolean);
+            return `Change document "${id}" in "${name}": ${parts.join(", ") || "nothing"}`;
+          },
+          run: async ({ id, ...changes }, context) => {
+            find(context, id);
+            await documentsOf(context, name).update(id, changes);
+            return documentsOf(context, name).get(id);
+          },
+        },
+      },
+    );
+  }
+  return generated;
+}
+
 /** The name of the tool that undoes the newest AI step (see `undoLastTool`). */
 export const UNDO_LAST_TOOL = "undo_last";
 
@@ -507,13 +640,14 @@ export function buildToolBox<C extends Record<string, CollectionDefinition>>(
   const context = makeToolContext<C>(live);
   const definitions = new Map<string, ToolDefinition<any, any>>();
   for (const [name, definition] of Object.entries(collections)) {
-    if (definition.kind === "documents") continue; // no tools for documents yet
     const generated =
       definition.kind === "records"
         ? generatedForRecords(name, definition)
         : definition.kind === "series"
           ? generatedForSeries(name, definition)
-          : generatedForSingle(name, definition);
+          : definition.kind === "documents"
+            ? generatedForDocuments(name, definition)
+            : generatedForSingle(name, definition);
     // Reading is always generated; changing only for a collection the app opted in with "write".
     const mayWrite = config?.[name] === "write";
     for (const tool of generated) if (mayWrite || tool.definition.approval === "never") definitions.set(tool.name, tool.definition);

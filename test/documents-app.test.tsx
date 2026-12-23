@@ -43,8 +43,8 @@ test("documents are loaded from <app>/<name>/*.md, shown by useDocuments, and wr
   expect(view.container.textContent).toBe("Apple");
   expect(await fs.exists("folio/notes/MSFT.md")).toBe(false);
 
-  // Documents get no AI tools yet; the records collection still does.
-  expect(tools!.tools.map((tool) => tool.name).sort()).toEqual(["items_get", "items_list"]);
+  // Documents get read tools like records (changing ones only with "write"; see document-tools.test.ts).
+  expect(tools!.tools.map((tool) => tool.name).sort()).toEqual(["items_get", "items_list", "notes_get", "notes_list"]);
 });
 
 test("a schema with a field called id or body is refused when the collection is declared", () => {

@@ -95,6 +95,8 @@ await update("first", { body: "Changed" });                      // only what is
 
 A document is `{ id, ...fields, body }`, so a schema can't use the names `id` and `body`. The body is kept exactly as written. The newest save wins when two devices change the same file; a conflict copy that a sync tool leaves next to it (`name.sync-conflict-...md`) is not used but listed in `problems`, as are files with a broken header or fields that fail the schema. Everything is loaded at start and updated by checking the files every few seconds, like records.
 
+For agents a documents collection gets `<name>_list` (fields and the first 200 characters of each body; `text` finds documents whose fields or body contain it) and `<name>_get` (the whole body), plus `<name>_create`, `<name>_update` and `<name>_delete` with `"write"`, which can be undone like other changes. An app's own tools get a `DocumentsHandle` for it in `collections`.
+
 ## Series
 
 Big histories, such as daily prices or a step count, are series: named lists of points told apart by a key field. Each series is one JSON Lines file per device (one point per line), `<app>/<name>/<series>/devices/<device>.jsonl`, so adding a point appends a line instead of rewriting the file.
