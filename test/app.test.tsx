@@ -4,7 +4,7 @@ import { afterEach, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
 import { createKoiApp } from "../src/app/index";
 import { describeAndroidFolder } from "../src/android/platform";
-import { InMemoryFileSystem, records, setUpVault, type ToolBox, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ToolBox, type VaultPlatform } from "../src/index";
 
 const { KoiApp, KoiShell, useCollection, useToolBox } = createKoiApp({
   name: "tasks",
@@ -161,4 +161,58 @@ test("Reject in the shell's dialog tells the agent and changes nothing", async (
   await click("Reject");
   expect(await result).toEqual({ ok: false, error: "The user rejected this. Nothing was changed." });
   expect(screen.getByText("0 tasks")).toBeTruthy();
+});
+
+function fakeServer() {
+  const calls: string[] = [];
+  const api: AgentServerApi = {
+    start: async (port) => void calls.push(`start ${port}`),
+    stop: async () => void calls.push("stop"),
+    register: async (tools) => void calls.push(`register ${tools.map((tool) => tool.name).includes("tasks_list")}`),
+    onCall: async () => () => {},
+  };
+  return { api, calls };
+}
+
+const { KoiApp: AiApp, KoiShell: AiShell } = createKoiApp({
+  name: "ai-tasks",
+  title: "AI Tasks",
+  collections: { tasks: records(z.object({ title: z.string() })) },
+  tools: {},
+});
+
+test("an app with tools shows the AI settings where the platform has a server, and switching on starts it", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  const { api, calls } = fakeServer();
+  const platform = { ...fakePlatform({ vault }, "vault"), agentServer: api };
+  render(<AiApp platform={platform}><AiShell nav={null}><p>Hi</p></AiShell></AiApp>);
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("Hi");
+  await click("Settings");
+  const box = await screen.findByLabelText(/Let AI agents use this app's tools/);
+  expect(calls).toEqual([]); // off by default
+  await act(async () => box.click());
+  expect(await screen.findByText("Address")).toBeTruthy();
+  const used = calls.filter((call) => call !== "stop");
+  expect(used[0]).toMatch(/^start (47|48)\d\d\d$/);
+  expect(used[1]).toBe("register true");
+  expect(screen.getByDisplayValue(/^claude mcp add --transport http ai-tasks http:\/\/127\.0\.0\.1:\d+\/mcp --header/)).toBeTruthy();
+});
+
+test("without a server on the platform (a phone), or without tools, there is no AI section", async () => {
+  for (const [Shell, App, platformExtra] of [[AiShell, AiApp, {}], [KoiShell, KoiApp, { agentServer: fakeServer().api }]] as const) {
+    const vault = new InMemoryFileSystem();
+    await setUpVault(vault);
+    const platform = { ...fakePlatform({ vault }, "vault"), ...platformExtra };
+    render(<App platform={platform}><Shell nav={null}><p>Hi</p></Shell></App>);
+    await screen.findByText("Choose a vault folder");
+    await click("Choose folder…");
+    await screen.findByText("Hi");
+    await click("Settings");
+    await screen.findByText("General");
+    expect(screen.queryByLabelText(/Let AI agents/)).toBeNull();
+    cleanup();
+  }
 });

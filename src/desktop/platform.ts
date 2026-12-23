@@ -1,5 +1,6 @@
 import type { VaultPlatform } from "../core/vault-setup.js";
 import { DesktopFileSystem } from "./desktop-file-system.js";
+import { desktopAgentServer } from "./agent-server.js";
 import { desktopConfigFileSystem } from "./device-config.js";
 import { desktopDeviceName } from "./device-name.js";
 import { pickVaultFolder } from "./pick-vault-folder.js";
@@ -11,6 +12,7 @@ export const desktopPlatform: VaultPlatform = {
   configFileSystem: desktopConfigFileSystem,
   describeFolder: (saved) => saved,
   deviceName: desktopDeviceName,
+  agentServer: desktopAgentServer,
   // Only when the window is in the background; it bounces the dock icon or flashes the taskbar.
   requestAttention: () => {
     if (document.hasFocus()) return;

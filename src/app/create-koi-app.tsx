@@ -2,10 +2,12 @@ import { useTheme } from "koi-ui";
 import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { CollectionDefinition } from "../core/collections.js";
+import type { ApprovalQueue } from "../core/approvals.js";
 import type { ToolsConfig } from "../core/tools.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 import { createKoiApp as createBareKoiApp } from "../react/create-koi-app.js";
 import { useVaultSetup } from "../react/use-vault-setup.js";
+import { AgentServerProvider } from "./agent-server-section.js";
 import { detectPlatform } from "./detect-platform.js";
 import { KoiShell } from "./koi-shell.js";
 import { ShellContext, type ShellContextValue } from "./koi-shell.js";
@@ -39,6 +41,11 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
   (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;
   const appName = config.title ?? config.name;
 
+  /** Runs the agent server, inside the loaded data (it needs the tools). */
+  function Agents({ platform, approvals, children }: { platform: VaultPlatform; approvals?: ApprovalQueue; children: ReactNode }) {
+    return <AgentServerProvider platform={platform} tools={bare.useToolBox()} approvals={approvals}>{children}</AgentServerProvider>;
+  }
+
   function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {
     const { choose, tryAgain, confirmSetup, setUpAgain, cancel, changeFolder, ...state } = useVaultSetup(platform);
     // The theme is applied here, so the start-up screens have it too; KoiShell offers the picker.
@@ -57,7 +64,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
     };
     return (
       <ShellContext.Provider value={shell}>
-        <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback} approvals={approvals}>{children}</bare.KoiApp>
+        <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback} approvals={approvals}>{config.tools ? <Agents platform={platform} approvals={approvals}>{children}</Agents> : children}</bare.KoiApp>
       </ShellContext.Provider>
     );
   }

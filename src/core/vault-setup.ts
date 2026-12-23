@@ -1,3 +1,4 @@
+import type { AgentServerApi } from "./agent-server.js";
 import { makeDeviceId } from "./device-id.js";
 import { DeviceSettings, vaultLocationSchema } from "./device-settings.js";
 import type { FileSystem } from "./file-system.js";
@@ -18,6 +19,8 @@ export interface VaultPlatform {
   deviceName(): Promise<string>;
   /** Flags the window to get the user's attention without taking focus (desktop only), e.g. when a tool waits for approval. */
   requestAttention?(): void;
+  /** The agent server (desktop only), for apps that offer tools. Missing where agents can't connect. */
+  agentServer?: AgentServerApi;
 }
 
 /** Where the start-up flow is. The app draws a screen for each. */

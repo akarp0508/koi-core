@@ -1,5 +1,6 @@
 import { AppShell, Button, ConfirmDialog, ThemePicker } from "koi-ui";
 import { createContext, useContext, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useAgentServerSection } from "./agent-server-section.js";
 import type { ApprovalChoice, ApprovalQueue } from "../core/approvals.js";
 
 /** What the shell's standard settings need from the app around it. */
@@ -84,6 +85,7 @@ function StandardSettings({ context }: { context: ShellContextValue }) {
 
 /** The settings popup: the app's own group (if it has settings), then the standard group. */
 function SettingsGroups({ context, own }: { context: ShellContextValue; own: ReactNode }) {
+  const ai = useAgentServerSection(context.appName);
   return (
     <>
       {own && (
@@ -92,6 +94,12 @@ function SettingsGroups({ context, own }: { context: ShellContextValue; own: Rea
             <h3 style={groupTitleStyle}>{context.appName}</h3>
             {own}
           </section>
+          <hr style={dividerStyle} />
+        </>
+      )}
+      {ai && (
+        <>
+          {ai}
           <hr style={dividerStyle} />
         </>
       )}
