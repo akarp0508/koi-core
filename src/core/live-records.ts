@@ -2,6 +2,7 @@ import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
 import { startPolling } from "./polling.js";
 import type { LoadedRecords, RecordCollection } from "./record-collection.js";
+import { Listeners } from "./listeners.js";
 
 export interface LiveRecordsOptions<T extends object = object> {
   /** How often to check the other devices' files, in ms. Default 3000. */
@@ -29,7 +30,7 @@ export class LiveRecords<T extends object> {
   private seen = new Map<string, number>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
   private snapshot: LoadedRecords<T> = { records: [], problems: [] };
-  private listeners = new Set<() => void>();
+  private listeners = new Listeners();
   private stopPolling: (() => void) | undefined;
   private writeBack: ReturnType<typeof setTimeout> | undefined;
   // Checks run one after another.
@@ -80,8 +81,7 @@ export class LiveRecords<T extends object> {
 
   /** Calls `listener` whenever the snapshot changes. Returns a function that stops it. */
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Checks the other devices' files now. */
@@ -151,6 +151,6 @@ export class LiveRecords<T extends object> {
 
   private publish(): void {
     this.snapshot = this.collection.snapshot();
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }

@@ -1,11 +1,6 @@
 import { exists, mkdir, readDir, readTextFile, remove, rename, stat, writeTextFile } from "@tauri-apps/plugin-fs";
 import { FileNotFoundError, type FileEntry, type FileSystem } from "../core/file-system.js";
-
-/** "tasks/a.json" -> "tasks", "a.json" -> "" (the vault root). */
-function parentOf(path: string): string {
-  const lastSlash = path.lastIndexOf("/");
-  return lastSlash === -1 ? "" : path.slice(0, lastSlash);
-}
+import { parentOf } from "../core/paths.js";
 
 /** The FileSystem for Linux, Windows and macOS: real files below one folder, through Tauri's fs plugin. */
 export class DesktopFileSystem implements FileSystem {

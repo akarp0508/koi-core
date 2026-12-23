@@ -1,4 +1,5 @@
 import type { Tool, ToolBox, ToolResult } from "./tools.js";
+import { Listeners } from "./listeners.js";
 
 /**
  * How long an approval lasts: just this call ("every"), this tool until the app closes ("session"), this
@@ -41,7 +42,7 @@ export class ApprovalQueue {
   private waiting = new Map<number, { request: ApprovalRequest; settle: (answer: ApprovalAnswer) => void; timer: ReturnType<typeof setTimeout> }>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
   private snapshot: ApprovalRequest[] = [];
-  private listeners = new Set<() => void>();
+  private listeners = new Listeners();
   private nextId = 1;
 
   constructor(options: ApprovalQueueOptions = {}) {
@@ -130,8 +131,7 @@ export class ApprovalQueue {
   }
 
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   private isRemembered(tool: string): boolean {
@@ -140,7 +140,7 @@ export class ApprovalQueue {
 
   private publish(): void {
     this.snapshot = [...this.waiting.values()].map((entry) => entry.request);
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }
 

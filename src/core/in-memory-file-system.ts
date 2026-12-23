@@ -1,14 +1,5 @@
 import { FileNotFoundError, type FileEntry, type FileSystem } from "./file-system.js";
-
-/** "tasks/abc.json" -> "tasks", "abc.json" -> "" (the vault root). */
-function parentOf(path: string): string {
-  const lastSlash = path.lastIndexOf("/");
-  return lastSlash === -1 ? "" : path.slice(0, lastSlash);
-}
-
-function nameOf(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
+import { parentOf, nameOf } from "./paths.js";
 
 /** A FileSystem that keeps everything in memory, for tests. */
 export class InMemoryFileSystem implements FileSystem {

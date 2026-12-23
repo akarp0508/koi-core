@@ -2,6 +2,7 @@ import type { DocumentCollection, LoadedDocuments, StoredDocument } from "./docu
 import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
 import { startPolling } from "./polling.js";
+import { Listeners } from "./listeners.js";
 
 export interface LiveDocumentsOptions {
   /** How often to look for changed files, in ms. Default 3000. */
@@ -22,7 +23,7 @@ export class LiveDocuments<T extends object> {
   private seen = new Map<string, number>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
   private snapshot: LoadedDocuments<T> = { documents: [], problems: [] };
-  private listeners = new Set<() => void>();
+  private listeners = new Listeners();
   private stopPolling: (() => void) | undefined;
   // Checks run one after another.
   private checks = new OneAtATime();
@@ -61,8 +62,7 @@ export class LiveDocuments<T extends object> {
 
   /** Calls `listener` whenever the snapshot changes. Returns a function that stops it. */
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Checks the files now. */
@@ -116,6 +116,6 @@ export class LiveDocuments<T extends object> {
 
   private publish(): void {
     this.snapshot = this.collection.snapshot();
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }

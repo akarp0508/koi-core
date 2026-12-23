@@ -5,6 +5,7 @@ import { OneAtATime } from "./one-at-a-time.js";
 import { startPolling } from "./polling.js";
 import type { SeriesKey } from "./series-file.js";
 import { SeriesStore, type LoadedSeries } from "./series-store.js";
+import { Listeners } from "./listeners.js";
 
 /** Letters, digits, "-", "_" and ".", not starting with a dot: AAPL, steps-2026, BRK.B. */
 const SERIES_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
@@ -46,7 +47,7 @@ export class LiveSeries<T> {
   // The series marked as removed (see REMOVED_FOLDER), as last listed.
   private removed = new Set<string>();
   private namesValue: string[] = [];
-  private listeners = new Set<() => void>();
+  private listeners = new Listeners();
   private stopPolling: (() => void) | undefined;
   private checks = new OneAtATime();
 
@@ -95,8 +96,7 @@ export class LiveSeries<T> {
 
   /** Calls `listener` whenever the names or an open series change. */
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Reads a series (once) and keeps it up to date. A series that doesn't exist yet is empty. */
@@ -199,6 +199,6 @@ export class LiveSeries<T> {
   }
 
   private publish(): void {
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }
