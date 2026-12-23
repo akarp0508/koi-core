@@ -32,6 +32,7 @@
   },
   "files": [
     "dist",
+    "APP-GUIDE.md",
     "scripts",
     "tsconfig.app.json",
     "template/app",

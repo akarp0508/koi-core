@@ -136,6 +136,10 @@ export const { useCollection, RecordModal, RecordForm } = app;   // in data.ts
 
 Edits save on close (or with `save="button"`: Save / Cancel), only the changed, valid fields. `onSave` / `onDelete` replace saving through the collection. `RecordForm` is the same boxes without the dialog (e.g. a single on a settings page); the app keeps and saves its values.
 
+## A guide for Claude
+
+[`APP-GUIDE.md`](APP-GUIDE.md) holds koi-core's rules for whoever builds an app, in short. `koi-core new` writes a `CLAUDE.md` into the app that imports it from `node_modules`, so Claude Code reads it in every session and `npm update` brings the newest version. The app's own notes go under it.
+
 ## Testing an app
 
 `koi-core/testing` gives an app ready for tests: an in-memory vault with every collection loaded (seeds applied), on one device and without polling, so changes show up at once.

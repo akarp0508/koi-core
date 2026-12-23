@@ -1,0 +1,29 @@
+# Building a koi-core app
+
+Rules for working on an app made with `koi-core new`. The README of koi-core explains each part in full.
+
+## Layout and commands
+
+- The app is `src/data.ts` (its data), `src/App.tsx` (its screens) and `app-icon.svg`. The `.koi/` folder (Tauri project, page, icons) is generated on every run: never edit it. If a Tauri file must change, `npx koi-core eject` writes them into the app for good.
+- `npm run dev` runs the desktop app, `npm run build` builds it, `npm run android:init` / `android:dev` / `android:build` do the same for Android, `npm test` runs the tests (once the app has Vitest).
+- `data.ts` exports the app object, then takes what the screens use from it: `export const app = createKoiApp({ ... })` and `export const { start, KoiShell, useCollection, useSingle, RecordModal } = app`.
+
+## Data
+
+- Every collection is declared in `data.ts` with a Zod schema: `records` (a list), `single` (one value, e.g. settings) or `documents` (Markdown files). Screens read them with `useCollection`, `useSingle` and `useDocuments`.
+- Order items with a `position` field on the item (`positionAt`, `positionBetween`, `sortByPosition`), never with a list of ids in a parent.
+- Starting data (default columns, categories) goes in `seed` with fixed ids, never in a first-start hook.
+- When a stored shape changes, bump the collection's `version` and add a `migrate` step from the version before. Moving data between collections is one-time app code, run at start as normal edits.
+
+## Screens
+
+- Use koi-ui components and tokens inside `KoiShell`, with as little custom CSS as possible. If koi-ui lacks something, suggest adding it to koi-ui instead of building it in the app.
+- Add and edit dialogs are `RecordModal` (`fields` for labels, long text, choices and hidden fields; `initial` for starting values). `RecordForm` gives the same boxes without a dialog.
+
+## AI (only if the app passes `tools`)
+
+- Generated tools only read; `"write"` under a collection's name lets agents change it. Data with rules (e.g. moving a card) gets the app's own tools, which screens run with `useAction`. `about` says in a sentence or two what the app's data is.
+
+## Tests
+
+- Use `testApp` from `koi-core/testing`: `const t = await testApp(app)`, data through `t.records` and `t.single`, screens with `render(<Screen />, { wrapper: t.Wrapper })`, tool approvals with `t.approvals`. Don't build vaults or live collections by hand.
