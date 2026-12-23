@@ -30,6 +30,8 @@ export class AndroidFileSystem implements FileSystem {
   // Changes run one after another. Two writes at once to the same new file would each ask Android
   // to create it, and Android would keep both as "a.json" and "a.json (1)".
   private changes = new OneAtATime();
+  // Whether Android really appends in this folder: found out once, on a scratch file (see appendText).
+  private appendWorks: Promise<boolean> | undefined;
 
   constructor(root: FsUri) {
     this.known.set("", { uri: root, kind: "folder" });
@@ -102,8 +104,9 @@ export class AndroidFileSystem implements FileSystem {
   }
 
   /**
-   * Android's own append may fail for files in a folder the user picked, so this reads the file and writes it
-   * back with the text added (one change at a time, so nothing is lost between the read and the write).
+   * Android's own append fails in some folders the user picks, and some storage providers even overwrite the
+   * file instead. So it is used only once a scratch file showed it works (`checkAppend`); otherwise this reads
+   * the file and writes it back with the text added (one change at a time, so nothing is lost in between).
    */
   appendText(path: string, text: string): Promise<void> {
     return this.changes.run(async () => {
@@ -112,9 +115,30 @@ export class AndroidFileSystem implements FileSystem {
         await this.createFile(path, text);
         return;
       }
+      this.appendWorks ??= this.checkAppend();
+      if (await this.appendWorks) {
+        await this.onFile(path, (uri) => writeTextFile(uri, text, { append: true }));
+        return;
+      }
       const old = await this.onFile(path, (uri) => readTextFile(uri));
       await this.onFile(path, (uri) => writeTextFile(uri, old + text));
     });
+  }
+
+  /** Appends to a scratch file and reads it back: true only if the text really was added at the end. */
+  private async checkAppend(): Promise<boolean> {
+    const path = `.koi-core/append-check.${Math.random().toString(36).slice(2, 10)}.tmp`;
+    let uri: FsUri | undefined;
+    try {
+      uri = await this.createFile(path, "a");
+      await writeTextFile(uri, "b", { append: true });
+      return (await readTextFile(uri)) === "ab";
+    } catch {
+      return false;
+    } finally {
+      this.known.delete(path);
+      if (uri) await removeFile(uri).catch(() => {}); // a left-over scratch file is harmless
+    }
   }
 
   /** Creates a new file with this content, and remembers its address. Returns the address. */
