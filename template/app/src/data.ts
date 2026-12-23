@@ -9,7 +9,7 @@ export const noteSchema = z.object({
   done: z.boolean().default(false),
 });
 
-export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
+export const app = createKoiApp({
   name: "__APP_NAME__", // its folder in the vault
   title: "__APP_TITLE__",
   id: "__APP_ID__", // the app id on the system and in app stores
@@ -18,3 +18,5 @@ export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
     notes: records(noteSchema),
   },
 });
+
+export const { start, KoiShell, useCollection, useSingle } = app;

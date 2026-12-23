@@ -38,7 +38,7 @@ import { records, single } from "koi-core";
 import { createKoiApp } from "koi-core/app";
 import { z } from "zod";
 
-export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
+export const app = createKoiApp({
   name: "my-app",                       // its folder in the vault
   title: "My App",
   id: "dev.example.myapp",              // the app id on the system
@@ -48,6 +48,7 @@ export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
     settings: single(z.object({ sortBy: z.string().default("text") })),
   },
 });
+export const { start, KoiShell, useCollection, useSingle } = app;
 
 // src/App.tsx: the screens, inside <KoiShell nav={...} settings={...}>.
 const { records: notes, create, update, remove } = useCollection("notes");
@@ -115,10 +116,29 @@ createKoiApp({
 - **Screens can run the same tools:** `const finish = useAction("tasks_finish")` runs an app's own tool from its screen with no approval, so a screen and an agent do exactly the same thing.
 - **Privacy:** the data a tool returns goes to the model. The chat and agents see only what the tools return.
 
+## Testing an app
+
+`koi-core/testing` gives an app ready for tests: an in-memory vault with every collection loaded (seeds applied), on one device and without polling, so changes show up at once.
+
+```ts
+import { testApp } from "koi-core/testing";
+import { app } from "../src/data";
+
+const t = await testApp(app);
+await t.records("notes").create({ text: "Buy milk", done: false });
+render(<NotesPage />, { wrapper: t.Wrapper });       // screens inside the app's shell, start-up skipped
+
+const calling = t.tools.call("notes_create", { text: "From an agent" });
+await t.approvals.approveNext();                    // or rejectNext(), approveAll()
+```
+
+`render` comes from the app's own React Testing Library. Each `testApp` call starts with an empty vault.
+
 ## Entry points
 
 - `koi-core`: the plain logic (vault, records, live updates, settings) and the bare `createKoiApp`, which takes an opened vault and device id (for tests and custom setups).
 - `koi-core/app`: `createKoiApp` with the start-up screens and the platform picked at run time. Needs koi-ui.
+- `koi-core/testing`: `testApp(app)` for an app's tests.
 - `koi-core/desktop`, `koi-core/android`: the platform parts.
 - `koi-core/vite`: `koiVite()`, the Vite settings for an app (used by the command, and by ejected apps).
 - The `koi-core` command: `new`, `dev`, `build`, `android init|dev|build`, `prepare`, `eject`.
