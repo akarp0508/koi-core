@@ -111,7 +111,7 @@ await add([{ at: "2026-12-22", close: 249.8 }]);   // a point whose key is there
 const names = useSeriesNames("prices");             // ["AAPL", "MSFT", ...]
 ```
 
-A series is read only when a screen or tool first asks for it (`loading` until then), then kept live like records; the names come from the folders without reading them. Points are sorted by key: numbers by value, text as text (so ISO dates are in time order). Every change is an appended line with a stamp, and devices merge by key, newest wins; a removal is a line that hides the point on every device. When most of this device's lines are replaced ones, its file is rewritten without them. A series exists once it has a point; names use letters, digits, `-`, `_` and `.`. The schema can't use the names `stamp` and `deleted`.
+A series is read only when a screen or tool first asks for it (`loading` until then), then kept live like records; the names come from the folders without reading them. Points are sorted by key: numbers by value, text as text (so ISO dates are in time order). Every change is an appended line with a stamp, and devices merge by key, newest wins; a removal is a line that hides the point on every device. When most of this device's lines are replaced ones, its file is rewritten without them. A series exists once it has a point, and `removeSeries` takes it out of the names on every device (a small mark in `<name>/.removed/`); names use letters, digits, `-`, `_` and `.`. The schema can't use the names `stamp` and `deleted`.
 
 For agents a series collection gets `<name>_series` and `<name>_points` (at most 500 points per call), plus `<name>_add` and `<name>_remove` with `"write"`, which can be undone like other changes.
 

@@ -89,6 +89,44 @@ describe("series", () => {
     expect(phone.snapshot("AAPL")).toMatchObject({ loading: true });
   });
 
+  test("a series removed on one device leaves the names of another that never read it (#60)", async () => {
+    const laptop = await started("laptop");
+    await laptop.add("AAPL", [{ at: "2026-12-21", close: 1 }]);
+    await laptop.add("MSFT", [{ at: "2026-12-21", close: 1 }]);
+    const phone = await started("phone");
+    expect(phone.names()).toEqual(["AAPL", "MSFT"]);
+    await laptop.removeSeries("AAPL");
+    time++;
+    await phone.refresh();
+    expect(phone.names()).toEqual(["MSFT"]); // without reading AAPL
+    expect(phone.snapshot("AAPL")).toMatchObject({ loading: true });
+    // Adding to it again brings it back everywhere, and takes the mark away.
+    await phone.add("AAPL", [{ at: "2026-12-22", close: 2 }]);
+    expect(phone.names()).toEqual(["AAPL", "MSFT"]);
+    expect(await fs.exists("prices/.removed/AAPL")).toBe(false);
+    const tablet = await started("tablet");
+    expect(tablet.names()).toEqual(["AAPL", "MSFT"]);
+  });
+
+  test("removed on one device while another added to it: the series comes back once the adding one checks", async () => {
+    const laptop = await started("laptop");
+    const phone = await started("phone");
+    await laptop.add("AAPL", [{ at: "2026-12-21", close: 1 }]);
+    time++;
+    await phone.refresh();
+    await phone.open("AAPL");
+    // The phone adds a newer point before it has seen the laptop's removal (not synced yet).
+    await laptop.removeSeries("AAPL");
+    expect(await fs.exists("prices/.removed/AAPL")).toBe(true);
+    time++;
+    await phone.add("AAPL", [{ at: "2026-12-22", close: 2 }]); // its list of marks is from before: the mark stays
+    time++;
+    await phone.refresh(); // sees the mark and that AAPL still has a point: takes the mark away
+    expect(await fs.exists("prices/.removed/AAPL")).toBe(false);
+    const tablet = await started("tablet");
+    expect(tablet.names()).toEqual(["AAPL"]);
+  });
+
   test("when most of this device's lines are replaced ones, its file is rewritten without them", async () => {
     const laptop = await started("laptop");
     for (let round = 0; round < 10; round++) await laptop.add("AAPL", [{ at: "2026-12-21", close: round }, { at: "2026-12-22", close: round }]);
