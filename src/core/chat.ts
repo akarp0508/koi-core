@@ -28,6 +28,8 @@ export interface ChatEntry {
   text: string;
   /** Shown when the person expands a note: what a tool was given and what it returned. */
   details?: string;
+  /** For a tool line: which of the app's tools ran and with what input (once it has arrived), to find its undo step. */
+  tool?: { name: string; input?: unknown };
 }
 
 export interface ChatState {
@@ -181,7 +183,9 @@ export class ChatSession {
     if (event.type === "message_start") this.currentAgent = undefined;
     else if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
       this.currentAgent = undefined;
-      const id = this.add("tool", `Used ${toolName(String(event.content_block.name))}`);
+      const name = toolName(String(event.content_block.name));
+      const id = this.add("tool", `Used ${name}`);
+      this.setTool(id, { name });
       this.toolNotes.set(String(event.content_block.id), id);
     } else if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
       this.appendAgent(String(event.delta.text));
@@ -193,6 +197,8 @@ export class ChatSession {
     if (!Array.isArray(content)) return;
     for (const block of content) {
       if (block?.type === "tool_use") {
+        const noteId = this.toolNotes.get(String(block.id));
+        if (noteId) this.setTool(noteId, { name: toolName(String(block.name)), input: block.input ?? {} });
         this.addDetails(String(block.id), `Input:\n${JSON.stringify(block.input ?? {}, null, 2)}`);
       } else if (block?.type === "tool_result") {
         const text = Array.isArray(block.content) ? block.content.map((part: { text?: string }) => part.text ?? "").join("\n") : String(block.content ?? "");
@@ -221,8 +227,13 @@ export class ChatSession {
     this.set({ ...this.state, messages: this.state.messages.map((message) => (message.id === id ? { ...message, text: message.text + text } : message)) });
   }
 
-  private note(text: string): string {
+  /** Adds a small line to the chat, e.g. what an undo kept. Gives its id. */
+  note(text: string): string {
     return this.add("note", text);
+  }
+
+  private setTool(messageId: string, tool: { name: string; input?: unknown }): void {
+    this.set({ ...this.state, messages: this.state.messages.map((message) => (message.id === messageId ? { ...message, tool } : message)) });
   }
 
   /** Adds a note or tool line and gives its id. */

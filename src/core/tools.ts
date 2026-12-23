@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { CollectionDefinition, RecordsDefinition, SingleDefinition } from "./collections.js";
 import type { LiveRecords } from "./live-records.js";
 import type { LiveSingle } from "./live-single.js";
+import type { RecordedChange, UndoLog } from "./undo-log.js";
 
 // `any` is deliberate: which record type belongs to which name is only known per declaration.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -282,7 +283,42 @@ function generatedForSingle(name: string, definition: SingleDefinition<any>): Ge
   return generated;
 }
 
-function makeTool(name: string, definition: ToolDefinition<any, any>, context: ToolContext<any>): Tool {
+/** The name of the tool that undoes the newest AI step (see `undoLastTool`). */
+export const UNDO_LAST_TOOL = "undo_last";
+
+/** A tool for agents that undoes the newest AI step on this device, asking approval like any change. */
+function undoLastTool(undo: UndoLog): ToolDefinition<Record<string, never>> {
+  const describe = () => {
+    const step = undo.newest();
+    return step ? (step.summary ?? `the ${step.tool} call`) : undefined;
+  };
+  return {
+    description: "Undo the newest change an AI agent made in this app on this device (one tool call). Fields changed again since are kept.",
+    input: z.object({}),
+    approval: "ask",
+    summary: () => {
+      const what = describe();
+      return what ? `Undo: ${what}` : "Undo the newest AI change (there is none)";
+    },
+    run: async () => {
+      const step = undo.newest();
+      if (!step) throw new Error("There is no AI change to undo");
+      const result = await undo.undo(step.id);
+      return { undid: step.summary ?? step.tool, ...result };
+    },
+  };
+}
+
+/**
+ * Makes a tool. With `undo`, every agent call (`call`) notes what it changes through `collections` as one
+ * undo step; `run` (the app's own screens) is the user acting and isn't noted.
+ */
+function makeTool(name: string, definition: ToolDefinition<any, any>, context: ToolContext<any>, undo?: UndoLog): Tool {
+  const parse = (input: unknown) => {
+    const parsed = definition.input.safeParse(input ?? {});
+    if (!parsed.success) throw new Error(formatIssues(parsed.error));
+    return parsed.data;
+  };
   return {
     name,
     description: definition.description,
@@ -303,16 +339,25 @@ function makeTool(name: string, definition: ToolDefinition<any, any>, context: T
     },
     async call(input) {
       try {
-        const value = await this.run(input);
+        let value: unknown;
+        if (undo && name !== UNDO_LAST_TOOL) {
+          const summary = await this.summary(input); // before running, while the record is still there
+          const changes: RecordedChange[] = [];
+          try {
+            value = await definition.run(parse(input), undo.recordingContext(context, changes));
+          } finally {
+            undo.add(name, input, summary, changes); // also what a failing tool changed before it failed
+          }
+        } else {
+          value = await this.run(input);
+        }
         return { ok: true, text: JSON.stringify(value ?? null, null, 2) };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     },
     async run(input) {
-      const parsed = definition.input.safeParse(input ?? {});
-      if (!parsed.success) throw new Error(formatIssues(parsed.error));
-      return definition.run(parsed.data, context);
+      return definition.run(parse(input), context);
     },
   };
 }
@@ -327,6 +372,7 @@ export function buildToolBox<C extends Record<string, CollectionDefinition>>(
   collections: C,
   config: ToolsConfig<C> | undefined,
   live: LiveCollections,
+  options: { undo?: UndoLog } = {},
 ): ToolBox {
   const context = makeToolContext<C>(live);
   const definitions = new Map<string, ToolDefinition<any, any>>();
@@ -350,7 +396,11 @@ export function buildToolBox<C extends Record<string, CollectionDefinition>>(
     if (typeof definition === "object") definitions.set(name, definition);
   }
 
-  const tools = [...definitions].map(([name, definition]) => makeTool(name, definition, context));
+  // Agents that can change data can also undo; the app's own definition of the name wins.
+  const changes = [...definitions.values()].some((definition) => (definition.approval ?? "ask") === "ask");
+  if (options.undo && changes && !definitions.has(UNDO_LAST_TOOL)) definitions.set(UNDO_LAST_TOOL, undoLastTool(options.undo));
+
+  const tools = [...definitions].map(([name, definition]) => makeTool(name, definition, context, options.undo));
   const find = (name: string) => tools.find((tool) => tool.name === name);
   return {
     tools,

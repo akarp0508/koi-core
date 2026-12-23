@@ -8,6 +8,7 @@ import { LiveSingle } from "../core/live-single.js";
 import { ApprovalQueue, guardTools } from "../core/approvals.js";
 import { buildToolBox, type ActionInput, type ActionNames, type ToolBox, type ToolsConfig } from "../core/tools.js";
 import { RecordCollection } from "../core/record-collection.js";
+import { UndoLog } from "../core/undo-log.js";
 import type { Vault } from "../core/vault.js";
 import { useDocuments as useLiveDocuments } from "./use-documents.js";
 import { useRecords } from "./use-records.js";
@@ -57,7 +58,8 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
       else data.singles.set(name, new LiveSingle(live, definition.schema));
     }
     // The tools act on these live collections once they are loaded.
-    data.tools = guardTools(buildToolBox(config.collections, config.tools, data), approvals);
+    data.undo = new UndoLog(data);
+    data.tools = guardTools(buildToolBox(config.collections, config.tools, data, { undo: data.undo }), approvals);
     return data;
   }
 
@@ -122,6 +124,11 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return useData("useToolBox").tools;
   }
 
+  /** The changes AI agents made on this device since the app started (newest first), with undo. */
+  function useUndoLog(): UndoLog {
+    return useData("useUndoLog").undo;
+  }
+
   /**
    * Runs one of the app's own tools (a definition in `tools`) from a screen: the same code an agent runs,
    * with the same input check, but asking no approval. Gives the tool's value; throws if it fails.
@@ -133,5 +140,5 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   }
 
   const internals: AppInternals<C, T> = { config, build, DataContext };
-  return { KoiApp, useCollection, useSingle, useDocuments, useToolBox, useAction, [APP_INTERNALS]: internals };
+  return { KoiApp, useCollection, useSingle, useDocuments, useToolBox, useUndoLog, useAction, [APP_INTERNALS]: internals };
 }

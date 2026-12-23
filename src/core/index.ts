@@ -23,3 +23,4 @@ export * from "./document-file.js";
 export * from "./live-documents.js";
 export * from "./position.js";
 export * from "./migrations.js";
+export * from "./undo-log.js";
