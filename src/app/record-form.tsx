@@ -1,7 +1,7 @@
 import { Button, Checkbox, Field, Input, Modal, Select, Textarea } from "koi-ui";
 import { useState } from "react";
 import type { z } from "zod";
-import { fieldErrors, formFields, startingValues, type FieldsSettings, type FormField } from "./record-fields.js";
+import { fieldErrors, formFields, startingValues, type FieldSettings, type FieldsSettings, type FormField } from "./record-fields.js";
 
 type Values = Record<string, unknown>;
 
@@ -83,9 +83,9 @@ export interface RecordModalProps<T> {
   /** How editing saves: when the modal closes, any way (default), or only with a Save button. */
   save?: "close" | "button";
   /** Replaces saving through the collection: gets the checked values, and for an edit the changed fields. */
-  onSave?: (values: T, changes: Partial<T>) => void | Promise<void>;
+  onSave?: (values: T, changes: Partial<T>) => unknown;
   /** Replaces deleting through the collection. */
-  onDelete?: (id: string) => void | Promise<void>;
+  onDelete?: (id: string) => unknown;
   onClose: () => void;
 }
 
@@ -94,6 +94,13 @@ export interface RecordActions<T> {
   create: (fields: T) => Promise<unknown>;
   update: (id: string, changes: Partial<T>) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
+}
+
+/** The same settings with no field hidden: for the starting values, which hidden fields need too. */
+function unhidden(settings: Record<string, FieldSettings | undefined> = {}): Record<string, FieldSettings> {
+  const all: Record<string, FieldSettings> = {};
+  for (const [name, own] of Object.entries(settings)) if (own) all[name] = { ...own, hidden: false };
+  return all;
 }
 
 /** Runs a save started by a click or a close without leaving its failure unseen. */
@@ -105,7 +112,8 @@ const report = (saving: unknown) => void Promise.resolve(saving).catch((error) =
  */
 export function RecordModalView<T>({ schema, actions, title, record, fields, initial, save = "close", onSave, onDelete, onClose }: RecordModalProps<T> & { schema: z.ZodType; actions: RecordActions<T> }) {
   const [values, setValues] = useState<Values>(() => {
-    if (!record) return startingValues(schema, formFields(schema, fields as Record<string, never>), initial as Values);
+    // Hidden fields start empty like the others (text "", false), so they don't block Add for want of a value.
+    if (!record) return startingValues(schema, formFields(schema, unhidden(fields as Record<string, FieldSettings>)), initial as Values);
     const { id: _id, ...stored } = record as Values;
     return stored;
   });

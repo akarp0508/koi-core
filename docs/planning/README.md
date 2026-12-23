@@ -111,7 +111,7 @@ Only what the user has agreed. Built up step by step.
 - **`initial` gives starting values** for a new record, also for fields without a box (e.g. `position`).
 - **New** (no `record`): Cancel and Add, Add greyed out while anything is wrong. **Edit** (`record={card}`): Delete appears, and the app chooses how saving works: on close (the default, any way of closing keeps the changes) or `save="button"` (Save and Cancel).
 - **Wrong input shows the schema's message under the field** once it has been touched (apps write friendly ones, e.g. `z.string().min(1, "Give it a title")`).
-- **It saves through the collection by itself** (create, update, remove); `onSave={(values) => ...}` replaces that for apps with their own rules (e.g. a tool run with `useAction`).
+- **It saves through the collection by itself** (create, update, remove); `onSave={(values) => ...}` replaces that for apps with their own rules (e.g. a tool run with `useAction`, passed straight in: what it returns is ignored, #57). Hidden fields start with the empty value of their type like boxes do, so they need no `initial` unless they have a real value (#56).
 - **`RecordForm` is the same fields without the dialog,** for a settings page or a side panel.
 
 ## A guide for the Claude that builds an app (#35)

@@ -85,6 +85,24 @@ describe("RecordModal", () => {
     ]);
   });
 
+  test("a hidden field starts empty like a box, so it needs no initial value; onSave may return a value", async () => {
+    const t = await testApp(app);
+    const saved: string[] = [];
+    // A save that returns something (like a tool run through useAction) can be passed straight in.
+    const addCard = async ({ title }: { title: string }) => {
+      saved.push(title);
+      return { id: "new" };
+    };
+    render(<RecordModal collection="cards" title="New card" fields={{ ...cardFields, position: { hidden: true } }} initial={{ columnId: "todo" }} onSave={addCard} onClose={() => {}} />, { wrapper: t.Wrapper });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "No position given" } });
+    const add = screen.getByText("Add") as HTMLButtonElement;
+    expect(add.disabled).toBe(false);
+    expect(screen.queryByText(/position:/)).toBeNull();
+    fireEvent.click(add);
+    await settle();
+    expect(saved).toEqual(["No position given"]);
+  });
+
   test("Enter in a box adds the record", async () => {
     const t = await testApp(app);
     render(<RecordModal collection="cards" title="New card" fields={cardFields} initial={{ columnId: "todo", position: "a" }} onClose={() => {}} />, { wrapper: t.Wrapper });
