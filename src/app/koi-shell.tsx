@@ -1,6 +1,7 @@
 import { AppShell, Button, Chat, ConfirmDialog, Drawer, ThemePicker } from "koi-ui";
 import { createContext, useContext, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { useAgentServerSection, useChatSession } from "./agent-server-section.js";
+import { useAgentServerSection, useAgentUndo, useChatSession, useUndoSteps } from "./agent-server-section.js";
+import { describeKept, describeStep, undoStepsOfLines } from "../core/undo-log.js";
 import type { ChatSession } from "../core/chat.js";
 import type { ApprovalChoice, ApprovalQueue } from "../core/approvals.js";
 
@@ -66,10 +67,20 @@ function ChatPanel({ session, open, onClose }: { session: ChatSession; open: boo
     (listener) => session.subscribe(listener),
     () => session.getSnapshot(),
   );
+  const undo = useAgentUndo();
+  const steps = useUndoSteps(undo);
+  // A tool line that changed data gets Undo, until that step is undone.
+  const stepOf = undoStepsOfLines(state.messages, steps);
+  const messages = state.messages.map((message) => {
+    const step = stepOf.get(message.id);
+    if (!step || !undo) return message;
+    const action = { label: "Undo", onClick: () => void undo.undo(step.id).then((result) => session.note(describeKept(result) ?? `Undone: ${describeStep(step)}`)) };
+    return { ...message, action };
+  });
   return (
     <Drawer open={open} title="Chat" onClose={onClose}>
       <Chat
-        messages={state.messages}
+        messages={messages}
         busy={state.busy}
         onSend={(text) => void session.send(text)}
         onNewChat={() => void session.newChat()}

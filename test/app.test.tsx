@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../src/app/agent-server-section";
 import { createKoiApp } from "../src/app/index";
 import { describeAndroidFolder } from "../src/android/platform";
-import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ChatApi, type ChatEvent, type ToolBox, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ChatApi, type ChatEvent, type RecordsHandle, type ToolBox, type ToolContext, type VaultPlatform } from "../src/index";
 
 const { KoiApp, KoiShell, useCollection, useToolBox } = createKoiApp({
   name: "tasks",
@@ -242,7 +242,8 @@ function fakeChat() {
     const line = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
     listener!({ run: 1, kind: "line", line });
   };
-  return { api, sent, say };
+  const line = (data: unknown) => listener!({ run: 1, kind: "line", line: JSON.stringify(data) });
+  return { api, sent, say, line };
 }
 
 const { KoiApp: NoChatApp, KoiShell: NoChatShell } = createKoiApp({
@@ -334,4 +335,97 @@ test("choosing 'All tools' in the approval dialog lets the next change through, 
   expect(screen.queryByText("All tools are allowed until you close the app.")).toBeNull();
   await act(async () => void box!.call("tasks_create", { title: "Three" }));
   expect(await screen.findByText("An agent wants to make a change")).toBeTruthy();
+});
+
+/** An agent server whose tool calls the test makes itself, as an agent would. */
+function callingServer() {
+  let handler: Parameters<AgentServerApi["onCall"]>[0] | undefined;
+  const api: AgentServerApi = {
+    start: async () => {},
+    stop: async () => {},
+    register: async () => {},
+    onCall: async (onCall) => {
+      handler = onCall;
+      return () => {};
+    },
+  };
+  return { api, call: (name: string, input: unknown) => handler!({ name, arguments: input }) };
+}
+
+// An own tool that runs without asking, so the test needs no approval dialog.
+const { KoiApp: UndoApp, KoiShell: UndoShell, useCollection: useUndoTasks } = createKoiApp({
+  name: "undo-tasks",
+  collections: { tasks: records(z.object({ title: z.string() })) },
+  tools: {
+    tasks_rename: {
+      description: "Rename a task",
+      input: z.object({ id: z.string(), title: z.string() }),
+      approval: "never",
+      summary: ({ title }: { title: string }) => `Rename the task to "${title}"`,
+      run: async ({ id, title }: { id: string; title: string }, { collections }: ToolContext) =>
+        (collections.tasks as RecordsHandle<{ title: string }>).update(id, { title }),
+    },
+  },
+});
+
+function TaskTitles() {
+  const { records: tasks, create } = useUndoTasks("tasks");
+  return (
+    <>
+      <p>Titles: {tasks.map((task) => task.title).join(", ")}</p>
+      <button onClick={() => void create({ title: "Draft" })}>Make task</button>
+    </>
+  );
+}
+
+async function openUndoApp(extra: Partial<VaultPlatform> = {}) {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  const server = callingServer();
+  render(<UndoApp platform={{ ...fakePlatform({ vault }, "vault"), agentServer: server.api, ...extra }}><UndoShell nav={null}><TaskTitles /></UndoShell></UndoApp>);
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await click("Make task");
+  await screen.findByText("Titles: Draft");
+  return server;
+}
+
+test("Settings list what agents changed, and Undo puts it back", async () => {
+  const server = await openUndoApp();
+  await click("Settings");
+  await act(async () => (await screen.findByLabelText(/Let AI agents use this app's tools/)).click());
+  const id = JSON.parse((await server.call("tasks_list", {}) as { text: string }).text).records[0].id;
+  await act(async () => void (await server.call("tasks_rename", { id, title: "Final" })));
+  expect(screen.getByText("Titles: Final")).toBeTruthy();
+  const list = within(screen.getByLabelText("Recent AI changes"));
+  expect(list.getByText('Rename the task to "Final"')).toBeTruthy();
+  await act(async () => list.getByText("Undo").click());
+  expect(screen.getByText("Titles: Draft")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Undone.");
+});
+
+test("a chat tool line that changed data gets Undo", async () => {
+  const chat = fakeChat();
+  const server = await openUndoApp({ chat: chat.api });
+  await click("Chat");
+  await screen.findByText(/Switched on the AI server for this chat/);
+  const id = JSON.parse((await server.call("tasks_list", {}) as { text: string }).text).records[0].id;
+  const input = { id, title: "Final" };
+  const box = screen.getByPlaceholderText("Write a message…") as HTMLTextAreaElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "Rename it");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click("Send");
+  // What Claude Code streams for the call, then the call itself reaching the app's server.
+  await act(async () => {
+    chat.line({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "tool_use", id: "t1", name: "mcp__undo-tasks__tasks_rename" } } });
+    chat.line({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "mcp__undo-tasks__tasks_rename", input }] } });
+    await server.call("tasks_rename", input);
+  });
+  expect(screen.getByText("Titles: Final")).toBeTruthy();
+  await act(async () => screen.getByRole("button", { name: "Undo" }).click());
+  expect(screen.getByText("Titles: Draft")).toBeTruthy();
+  expect(await screen.findByText('Undone: Rename the task to "Final"')).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });

@@ -5,6 +5,7 @@ import type { LiveDocuments } from "../core/live-documents.js";
 import type { LiveRecords } from "../core/live-records.js";
 import type { LiveSingle } from "../core/live-single.js";
 import type { ToolBox, ToolsConfig } from "../core/tools.js";
+import type { UndoLog } from "../core/undo-log.js";
 import type { Vault } from "../core/vault.js";
 
 // `any` is deliberate: which record type belongs to which name is only known per declaration.
@@ -15,6 +16,8 @@ export interface LiveData {
   singles: Map<string, LiveSingle<any>>;
   documents: Map<string, LiveDocuments<any>>;
   tools: ToolBox;
+  /** What AI agents changed on this device since the app started, to undo. */
+  undo: UndoLog;
 }
 
 /**

@@ -6,6 +6,7 @@ import type { LiveDocuments } from "../core/live-documents.js";
 import type { LiveRecords } from "../core/live-records.js";
 import type { LiveSingle } from "../core/live-single.js";
 import type { ToolBox, ToolsConfig } from "../core/tools.js";
+import type { UndoLog } from "../core/undo-log.js";
 import { setUpVault, Vault } from "../core/vault.js";
 import { ShellContext, type ShellContextValue } from "../app/koi-shell.js";
 import { APP_INTERNALS, type AppInternals } from "../react/app-internals.js";
@@ -38,6 +39,8 @@ export interface TestApp<C extends Record<string, CollectionDefinition>> {
   /** The app's tool box, as agents get it: calls that change data wait for `approvals`. */
   tools: ToolBox;
   approvals: TestApprovals;
+  /** What agents changed through `tools`, to undo (as the app's Settings and chat show it). */
+  undo: UndoLog;
   /** Wraps screens in the app with this data, for React Testing Library's `render(ui, { wrapper })`. */
   Wrapper: (props: { children: ReactNode }) => ReactNode;
   /** The in-memory vault, to look at the files the app wrote. */
@@ -95,6 +98,7 @@ export async function testApp<C extends Record<string, CollectionDefinition>, T 
     documents: (name) => declared(data.documents, "documents", name),
     tools: data.tools,
     approvals: testApprovals(queue),
+    undo: data.undo,
     Wrapper,
     files,
   };

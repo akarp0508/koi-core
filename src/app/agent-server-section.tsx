@@ -5,6 +5,7 @@ import { ChatSession, chatSettings } from "../core/chat.js";
 import type { ApprovalQueue } from "../core/approvals.js";
 import { SingleValue } from "../core/single-value.js";
 import type { ToolBox } from "../core/tools.js";
+import { describeKept, describeStep, timeAgo, type UndoLog, type UndoStep } from "../core/undo-log.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 
 /** What Claude Code is told in the in-app chat. */
@@ -13,14 +14,28 @@ export function chatInstructions(appName: string, about: string | undefined): st
   return about ? `${intro}\n\nAbout the app: ${about}` : intro;
 }
 
-const AgentServerContext = createContext<{ server: AgentServer; approvals?: ApprovalQueue; chat?: ChatSession } | undefined>(undefined);
+const AgentServerContext = createContext<{ server: AgentServer; approvals?: ApprovalQueue; chat?: ChatSession; undo?: UndoLog } | undefined>(undefined);
+
+/** The steps of an undo log, newest first, re-rendering when they change. */
+export function useUndoSteps(undo: UndoLog | undefined): UndoStep[] {
+  return useSyncExternalStore(
+    (listener) => undo?.subscribe(listener) ?? (() => {}),
+    () => undo?.getSnapshot() ?? NO_STEPS,
+  );
+}
+const NO_STEPS: UndoStep[] = [];
+
+/** What AI agents changed on this device, for the chat's Undo buttons. Undefined where there is no agent server. */
+export function useAgentUndo(): UndoLog | undefined {
+  return useContext(AgentServerContext)?.undo;
+}
 
 /**
  * Runs the agent server for an app that offers tools, on platforms that have one. Put it inside the
  * app's data (it needs the tools). It starts the server if this device has it switched on, and stops
  * it when the app closes. The settings popup then shows its section.
  */
-export function AgentServerProvider({ platform, tools, approvals, appName, about, chat: withChat, children }: { platform: VaultPlatform; tools: ToolBox; approvals?: ApprovalQueue; appName: string; about?: string; chat: boolean; children: ReactNode }) {
+export function AgentServerProvider({ platform, tools, approvals, undo, appName, about, chat: withChat, children }: { platform: VaultPlatform; tools: ToolBox; approvals?: ApprovalQueue; undo?: UndoLog; appName: string; about?: string; chat: boolean; children: ReactNode }) {
   const [running, setRunning] = useState<{ server: AgentServer; chat?: ChatSession }>();
 
   useEffect(() => {
@@ -53,7 +68,7 @@ export function AgentServerProvider({ platform, tools, approvals, appName, about
   }, [platform, tools, appName, about, withChat]);
 
   if (!running) return <>{children}</>;
-  return <AgentServerContext.Provider value={{ ...running, approvals }}>{children}</AgentServerContext.Provider>;
+  return <AgentServerContext.Provider value={{ ...running, approvals, undo }}>{children}</AgentServerContext.Provider>;
 }
 
 const groupStyle: CSSProperties = { display: "grid", gap: "var(--space-3)" };
@@ -69,10 +84,10 @@ export function useChatSession(): ChatSession | undefined {
 export function useAgentServerSection(appName: string): ReactNode {
   const context = useContext(AgentServerContext);
   if (!context) return null;
-  return <AgentServerSection appName={appName} server={context.server} approvals={context.approvals} />;
+  return <AgentServerSection appName={appName} server={context.server} approvals={context.approvals} undo={context.undo} />;
 }
 
-function AgentServerSection({ appName, server, approvals }: { appName: string; server: AgentServer; approvals?: ApprovalQueue }) {
+function AgentServerSection({ appName, server, approvals, undo }: { appName: string; server: AgentServer; approvals?: ApprovalQueue; undo?: UndoLog }) {
   const state = useSyncExternalStore(
     (listener) => server.subscribe(listener),
     () => server.getSnapshot(),
@@ -105,6 +120,7 @@ function AgentServerSection({ appName, server, approvals }: { appName: string; s
           <Button size="small" onClick={() => approvals?.stopAllowingAll()}>Ask again</Button>
         </div>
       )}
+      {undo && <RecentChanges undo={undo} />}
       {state.status === "running" && (
         <>
           <CopyField label="Address" value={address} />
@@ -127,5 +143,32 @@ function AgentServerSection({ appName, server, approvals }: { appName: string; s
         </>
       )}
     </section>
+  );
+}
+
+const changeRowStyle: CSSProperties = { display: "flex", alignItems: "baseline", gap: "var(--space-2)", flexWrap: "wrap" };
+const mutedStyle: CSSProperties = { color: "var(--muted)", fontSize: "var(--font-s)" };
+
+/** The changes AI agents made on this device since the app started, newest first, each with Undo. */
+function RecentChanges({ undo }: { undo: UndoLog }) {
+  const steps = useUndoSteps(undo);
+  const [message, setMessage] = useState<string>();
+  if (steps.length === 0 && !message) return null;
+  const run = async (undoing: Promise<{ undone: number; kept: string[] }>) => setMessage(describeKept(await undoing) ?? "Undone.");
+  const now = Date.now();
+  return (
+    <div style={{ display: "grid", gap: "var(--space-2)" }} aria-label="Recent AI changes">
+      <span>Recent AI changes</span>
+      {steps.map((step, index) => (
+        <div key={step.id} style={changeRowStyle}>
+          <span>{describeStep(step)}</span>
+          <span style={mutedStyle}>{timeAgo(step.at, now)}</span>
+          <Button size="small" variant="link" onClick={() => void run(undo.undo(step.id))}>Undo</Button>
+          {/* Older rows can also undo everything since, newest first. */}
+          {index > 0 && <Button size="small" variant="link" onClick={() => void run(undo.undoSince(step.id))}>Undo all since</Button>}
+        </div>
+      ))}
+      {message && <span style={mutedStyle} role="status">{message}</span>}
+    </div>
   );
 }
