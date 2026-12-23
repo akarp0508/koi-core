@@ -5,7 +5,7 @@ Rules for working on an app made with `koi-core new`. The README of koi-core exp
 ## Layout and commands
 
 - The app is `src/data.ts` (its data), `src/App.tsx` (its screens) and `app-icon.svg`. The `.koi/` folder (Tauri project, page, icons) is generated on every run: never edit it. If a Tauri file must change, `npx koi-core eject` writes them into the app for good.
-- `npm run dev` runs the desktop app, `npm run build` builds it, `npm run android:init` / `android:dev` / `android:build` do the same for Android, `npm test` runs the tests (once the app has Vitest).
+- `npm run dev` runs the desktop app, `npm run build` builds it, `npm run android:init` / `android:dev` / `android:build` do the same for Android, `npm test` runs the tests (Vitest; `src/App.test.tsx` is an example).
 - `data.ts` exports the app object, then takes what the screens use from it: `export const app = createKoiApp({ ... })` and `export const { start, KoiShell, useCollection, useSingle, RecordModal } = app`.
 
 ## Data
