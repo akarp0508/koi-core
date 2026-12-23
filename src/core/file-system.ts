@@ -20,6 +20,8 @@ export interface FileSystem {
   readText(path: string): Promise<string>;
   /** Creates the file (and any missing parent folders) or replaces its content. */
   writeText(path: string, text: string): Promise<void>;
+  /** Adds `text` at the end of the file, creating it (and any missing parent folders) if needed. */
+  appendText(path: string, text: string): Promise<void>;
   /** Deletes a file. Does nothing if it is already gone. */
   remove(path: string): Promise<void>;
   /** Creates a folder and any missing parents. Does nothing if it exists. */

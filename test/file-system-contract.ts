@@ -12,6 +12,13 @@ export function fileSystemContract(name: string, create: () => Promise<FileSyste
       expect(await fs.readText("a.json")).toBe("two");
     });
 
+    test("appending adds to the end, and creates the file and its folders", async () => {
+      const fs = await create();
+      await fs.appendText("prices/AAPL/a.jsonl", "one\n");
+      await fs.appendText("prices/AAPL/a.jsonl", "two\n");
+      expect(await fs.readText("prices/AAPL/a.jsonl")).toBe("one\ntwo\n");
+    });
+
     test("reading a missing file throws FileNotFoundError", async () => {
       const fs = await create();
       await expect(fs.readText("missing.json")).rejects.toBeInstanceOf(FileNotFoundError);

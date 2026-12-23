@@ -22,7 +22,7 @@ vi.mock("@tauri-apps/plugin-fs", async () => {
     remove: (path: string) => node.rm(path, { recursive: true }),
     rename: (from: string, to: string) => node.rename(from, to),
     stat: async (path: string) => ({ mtime: (await node.stat(path)).mtime }),
-    writeTextFile: (path: string, text: string) => node.writeFile(path, text),
+    writeTextFile: (path: string, text: string, options?: { append?: boolean }) => (options?.append ? node.appendFile(path, text) : node.writeFile(path, text)),
   };
 });
 

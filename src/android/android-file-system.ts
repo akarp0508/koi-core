@@ -101,6 +101,22 @@ export class AndroidFileSystem implements FileSystem {
     });
   }
 
+  /**
+   * Android's own append may fail for files in a folder the user picked, so this reads the file and writes it
+   * back with the text added (one change at a time, so nothing is lost between the read and the write).
+   */
+  appendText(path: string, text: string): Promise<void> {
+    return this.changes.run(async () => {
+      const existing = await this.find(path);
+      if (existing?.kind !== "file") {
+        await this.createFile(path, text);
+        return;
+      }
+      const old = await this.onFile(path, (uri) => readTextFile(uri));
+      await this.onFile(path, (uri) => writeTextFile(uri, old + text));
+    });
+  }
+
   /** Creates a new file with this content, and remembers its address. Returns the address. */
   private async createFile(path: string, text: string): Promise<FsUri> {
     const folder = await this.ensureFolder(parentOf(path));
