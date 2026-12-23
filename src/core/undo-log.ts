@@ -1,5 +1,5 @@
 import { keyId, type SeriesKey } from "./series-file.js";
-import type { LiveCollections, RecordsHandle, SeriesHandle, SingleHandle, ToolContext } from "./tools.js";
+import type { DocumentsHandle, LiveCollections, RecordsHandle, SeriesHandle, SingleHandle, ToolContext } from "./tools.js";
 
 // `any` is deliberate: which record type belongs to which name is only known per declaration.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -13,7 +13,9 @@ export type RecordedChange =
   | { collection: string; kind: "remove"; id: string; before: Fields }
   | { collection: string; kind: "single"; before: Fields; after: Fields }
   /** A point of a series added, replaced or removed: `before` or `after` is undefined when there was none. */
-  | { collection: string; kind: "series"; series: string; key: SeriesKey; before?: Fields; after?: Fields };
+  | { collection: string; kind: "series"; series: string; key: SeriesKey; before?: Fields; after?: Fields }
+  /** A whole document (fields and body) before and after: undefined when it didn't exist. */
+  | { collection: string; kind: "document"; id: string; before?: Fields; after?: Fields };
 
 /** One agent tool call that changed data: one undo step. */
 export interface UndoStep {
@@ -60,7 +62,9 @@ export class UndoLog {
         ? recordingSingle(name, handle as SingleHandle<any>, changes)
         : this.live.series?.has(name)
           ? recordingSeries(name, handle as unknown as SeriesHandle<any>, this.live.series.get(name)!.key, changes)
-          : recordingRecords(name, handle as RecordsHandle<any>, changes);
+          : this.live.documents?.has(name)
+            ? recordingDocuments(name, handle as unknown as DocumentsHandle<any>, changes)
+            : recordingRecords(name, handle as RecordsHandle<any>, changes);
     }
     return { collections } as ToolContext<any>;
   }
@@ -122,6 +126,21 @@ export class UndoLog {
       }
       if (change.before) await live.add(change.series, [change.before]);
       else await live.remove(change.series, [change.key]);
+      result.undone++;
+      return;
+    }
+    if (change.kind === "document") {
+      const documents = this.live.documents?.get(change.collection);
+      if (!documents) return;
+      const current = documents.get(change.id);
+      // A document is put back whole, so only if it is still exactly what the tool left.
+      if (!same(current && withoutId(current), change.after)) {
+        result.kept.push(`the document "${change.collection}" ${change.id} was changed since, kept`);
+        return;
+      }
+      if (!change.before) await documents.remove(change.id);
+      else if (current) await documents.update(change.id, { ...cleared(change.after), ...change.before });
+      else await documents.create({ ...change.before, id: change.id });
       result.undone++;
       return;
     }
@@ -229,6 +248,34 @@ function recordingSingle(name: string, handle: SingleHandle<any>, changes: Recor
       }
       if (Object.keys(after).length > 0) changes.push({ collection: name, kind: "single", before, after });
     },
+  };
+}
+
+/** Every field of `fields` set to undefined: so fields a tool added are taken away again when undoing. */
+const cleared = (fields: Fields = {}) => Object.fromEntries(Object.keys(fields).map((key) => [key, undefined]));
+
+/** Notes each document a change touches, whole, before and after. */
+function recordingDocuments(name: string, handle: DocumentsHandle<any>, changes: RecordedChange[]): DocumentsHandle<any> {
+  const state = (id: string) => {
+    const document = handle.get(id);
+    return document && withoutId(document);
+  };
+  const noting = async (id: string, change: () => Promise<void>) => {
+    const before = state(id);
+    await change();
+    const after = state(id);
+    if (!same(before, after)) changes.push({ collection: name, kind: "document", id, before, after });
+  };
+  return {
+    list: () => handle.list(),
+    get: (id) => handle.get(id),
+    async create(input) {
+      const id = await handle.create(input);
+      changes.push({ collection: name, kind: "document", id, after: state(id) });
+      return id;
+    },
+    update: (id, update) => noting(id, () => handle.update(id, update)),
+    remove: (id) => noting(id, () => handle.remove(id)),
   };
 }
 
