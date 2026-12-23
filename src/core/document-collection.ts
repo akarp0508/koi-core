@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { formatDocument, parseDocument } from "./document-file.js";
-import { FileNotFoundError, type FileSystem } from "./file-system.js";
+import { FileNotFoundError, tempPathFor, type FileSystem } from "./file-system.js";
 import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
 import { describeIssues } from "./record-collection.js";
@@ -185,8 +185,9 @@ export class DocumentCollection<T extends object> {
   private write(id: string, fields: T, body: string): Promise<void> {
     return this.writes.run(async () => {
       const path = this.path(`${id}.md`);
-      await this.fileSystem.writeText(`${path}.tmp`, formatDocument(fields as Record<string, unknown>, body));
-      await this.fileSystem.rename(`${path}.tmp`, path);
+      const tempPath = tempPathFor(path);
+      await this.fileSystem.writeText(tempPath, formatDocument(fields as Record<string, unknown>, body));
+      await this.fileSystem.rename(tempPath, path);
       this.documents.set(id, { fields, body });
     });
   }
