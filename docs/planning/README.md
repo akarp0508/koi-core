@@ -8,7 +8,7 @@ Only what the user has agreed. Built up step by step.
 - It is the bare framework for apps: libraries that apps install, not an app itself.
 - **Targets:** desktop (Linux, Windows, macOS) and Android. iOS is dropped.
 - **Device-local settings are per app,** stored in the OS's per-app config folder (outside the vault, so sync never touches them). Nothing is shared between apps: each app picks and remembers its own vault folder.
-- AI is out of scope for now. It will come later as a separate layer.
+- AI is a separate layer, planned in the "AI" section below. Nothing is built yet.
 - On its own, koi-core does four things:
   - **Vault:** choose or create the data folder, mark it as KoiCenter's, ask before using a folder it hasn't set up, and remember the choice.
   - **Store:** read and write the app's data, kept apart per app.
@@ -81,6 +81,53 @@ Only what the user has agreed. Built up step by step.
 - **If the saved folder can't be opened,** the flow keeps it and offers "Try again" and "Choose another", so a temporarily missing drive or a sync that hasn't finished doesn't make the app forget the vault.
 - **If the saved folder opens but its marker is gone,** the flow shows a warning ("this folder no longer looks like your vault") and never sets up silently. The choices are "Try again", "Choose another folder" and, worded clearly as a separate choice, "Set it up again here". This guards against a stuck storage service returning an empty listing.
 - **No local index in the first version.** The app reads its files once, keeps them in memory and updates on file changes. An index can be added later if it gets slow.
+
+## AI
+
+Agreed (the details of the generated tools, such as partial updates and paging, are left to decide when they are built):
+
+- **Kind of AI:** external agents work on an app's data through tools. There is no model or API key inside koi-core; the user's own agent does the work.
+- **Apps define the tools.** koi-core makes read, create, update and delete tools for every collection by itself, from the collection's Zod schema. An app can switch some off and replace them (e.g. koiban turns off the plain card delete, because a card's id also has to leave its column's list), and can add custom tools that are not tied to a collection (e.g. "move card to column").
+- **Approval:** each tool declares it. Reads run at once; a tool that changes data can ask the user first in the app, who approves or rejects it. The default for tools that change data is to ask, and an app can relax it per tool.
+- **Two ways in, one set of tools:**
+  - **An MCP server** hosted by the app, so anything that can connect can use the tools.
+  - **An in-app chat** that proxies to Claude Code, started by the app and pointed at that same MCP server. It is desktop only and hidden on mobile, where it can't work. It needs Claude Code installed on the computer.
+- **How the server runs:** the Tauri (Rust) part of the app hosts the MCP server on `localhost`. A tool call is passed to the app's web page, where the tool's TypeScript runs with the app's own functions (so koiban's tools reuse its real card and column logic), and the result goes back to the agent. Tools are therefore only available while the app is running with its window open: otherwise the agent's connection simply fails, and the settings page says so.
+- **Off by default.** The user turns the server on in the app's settings, per device (stored with the device-local settings, outside the vault). The settings entry shows the address and token and a ready-to-copy command for Claude Code.
+- **Port and token:** a fixed port per app (koi-core picks a free one the first time and remembers it) and a token made once and stored on the device, so an agent's setup survives restarts. The user can regenerate the token in the settings.
+- **Generated tool names:** `<collection>_<verb>`, e.g. `cards_list`, `cards_get`, `cards_create`, `cards_update`, `cards_delete`. A collection that holds a single value gets only `<name>_get` and `<name>_update`.
+- **Where tools are defined:** in the app's config next to the collections (koiban: `src/data.ts`), not inside components, so they work whether or not any screen is showing. A custom tool is a name, a description, a Zod input schema, an approval setting (`"ask"` or `"never"`) and a `run` function. A generated tool is switched off with `false`, or replaced by defining a tool with the same name. Sketch:
+
+  ```ts
+  tools: {
+    cards_delete: false,
+    move_card: { description: "...", input: z.object({ ... }), approval: "ask", run: async (input, ctx) => { ... } },
+  }
+  ```
+
+- **What a tool's `run` gets:** a `ctx` with plain collection handles (`ctx.collections.cards.list()`, `.create()`, `.update(id, changes)`, `.remove(id)`): the same operations as `useCollection`, usable outside components, so a tool can call the app's existing functions (e.g. koiban's `moveCard`) with them.
+- **The approval dialog:** a koi-ui `Modal` shown on top of whatever is on screen when an agent calls a tool that asks. It shows a one-sentence summary, the tool name and its input in small quiet text, and Reject / Approve. Approve runs the tool and returns its result to the agent; Reject returns "rejected by the user". Several requests queue and appear one after another.
+  - **Summary:** an optional `summary(input, ctx)` per tool returns the sentence (koiban's delete looks the card's title up, so it reads `Delete card "Write docs"` and not an id). Without one, the dialog shows the tool name and its input; generated tools get a plain sentence from their collection and fields.
+  - **Waiting:** a call waits 5 minutes for an answer, then fails with "no answer, nothing was changed". Closing the app fails any waiting calls.
+  - **Remembering:** besides approving once, the dialog offers to stop asking for that tool: until the app is closed, or for good on this device (kept with the device-local settings, and undone in the app's settings).
+- **The in-app chat:** the app starts Claude Code in the background (`claude -p`, streaming its reply) with the app's MCP address and token, and shows the reply in a chat panel. It uses the user's own Claude Code login and plan; no API key is stored in the app. Desktop only, and it needs Claude Code installed.
+  - **Isolation:** Claude Code is started with only the app's MCP server (`--strict-mcp-config`) and its own built-in tools (shell, file editing, web) turned off, so the chat can do only what the app's tools allow, with the approval dialog.
+  - **Conversation:** it continues until the user presses New chat. The session id is kept on the device and each message resumes that session (`--resume`), also after restarting the app. The history stays in Claude Code's own session store on the computer, not in the vault, so it is not synced.
+  - **Placement:** a side panel on the right, opened from a button in the page and shown on top of the content, so the board stays visible while chatting. It is a koi-ui `Chat` component: the message list (the user's messages, the agent's replies and small "used tool" lines), a text box and a New chat button. The button is not shown on phones.
+- **What koi-ui gets** (general building blocks, usable by any app, not tied to AI):
+  - `Drawer`: a side panel with a title and a close button; it slides over the content on desktop and fills the screen on a phone. The chat panel is built on it.
+  - `Chat`: a message list (the user's messages, the agent's replies, which can grow as text streams in, and small "used tool" notes), a text box that sends on Enter, and a New chat button. It knows nothing about Claude: an app gives it messages and a send callback.
+  - `ConfirmDialog`: a summary, an optional details area, Reject and Approve buttons and an optional "don't ask again" choice. It is the approval dialog, and koiban's hand-made delete-column confirmation moves onto it.
+  - `CopyField`: a read-only value with a Copy button, for the server address, token and Claude Code command.
+- **AI settings** appear in AppShell's existing settings popup, under the theme picker, only in apps that define tools: a switch for the server, the address, token and command as `CopyField`s, a button to regenerate the token and one to reset the remembered approvals.
+- **Pieces of work, in order** (each is planned with the user before it is built):
+  1. **Spike:** a throwaway check that a Rust MCP server on `localhost` can pass one call to the web page and return its result, and that Claude Code connects to it (`claude mcp add`). It tells whether "tools run in the web page" works, before anything is built on it.
+  2. **Tool definitions** in koi-core, no UI: the `Tool` type, the generated list/get/create/update/delete tools per collection, `ctx.collections`, approval and summary settings, with tests on the in-memory vault.
+  3. **Approvals:** koi-ui `ConfirmDialog`, the queue, the 5-minute wait and the remembered choices.
+  4. **The real MCP server** in the generated Tauri project, behind an option in the app's config, with the port, the token and the on/off switch; the AI settings (with `CopyField`) come here.
+  5. **koiban adopts it:** its card and column tools with summaries, and its delete-column confirmation moved to `ConfirmDialog`. After this koiban can be used from Claude Code in a terminal.
+  6. **The in-app chat:** koi-ui `Drawer` and `Chat`, then the code that starts Claude Code and streams its reply.
+  7. **Tidy-up:** the generated-tool details left open above, docs, and a note in koi-core's README.
 
 ## Open
 
