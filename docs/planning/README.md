@@ -149,6 +149,13 @@ Only what the user has agreed. Built up step by step.
 - **Names and lifecycle:** a series exists once it has a point (no separate create). Names are file-safe: letters, digits, `-`, `_` and `.` (`AAPL`, `steps-2026`, `BRK.B`); others are refused with a clear error. `removeSeries(name)` removes every point (a deleted marker for each, so other devices' points go too) and the series leaves the list. A schema may not use the field names `stamp` and `deleted`, checked at start.
 - **AI tools,** generated like those of records: read-only by default, `<name>_series` (the names, with point counts and the first and last key) and `<name>_points { series, from?, to?, last? }` (at most 500 points per call). With `"write"` in the tools config, `<name>_add { series, points }` and `<name>_remove { series, keys }`, which ask approval and can be undone.
 
+## Errors while running (#53)
+
+- **No blank window:** `koi-core/app` catches errors while the vault's data loads and crashes in the app's own screens, and shows a start-up-style card instead: "Couldn't read your data" for a loading error, "Something went wrong in <app>" for a screen crash, with the vault folder and the error message (also written to the console).
+- **Its buttons:** Try again (loads everything from the vault again), Restart app (reloads the whole page; the remembered folder stays), Choose another folder (the folder picker), and Start blank… (danger).
+- **Start blank moves, never deletes:** after a ConfirmDialog it moves this app's folder in the vault to `<app>.broken-<date>` (synced like everything else, so on every device), then opens the app empty with its seeds. Other apps keep their data; the old files can be looked at or moved back by hand.
+- The plain `KoiApp` from `koi-core` keeps throwing the error, for apps that handle it themselves.
+
 ## AI
 
 Agreed (all of them are decided):
