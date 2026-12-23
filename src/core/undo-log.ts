@@ -1,4 +1,5 @@
-import type { LiveCollections, RecordsHandle, SingleHandle, ToolContext } from "./tools.js";
+import { keyId, type SeriesKey } from "./series-file.js";
+import type { LiveCollections, RecordsHandle, SeriesHandle, SingleHandle, ToolContext } from "./tools.js";
 
 // `any` is deliberate: which record type belongs to which name is only known per declaration.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -10,7 +11,9 @@ export type RecordedChange =
   | { collection: string; kind: "create"; id: string; after: Fields }
   | { collection: string; kind: "update"; id: string; before: Fields; after: Fields }
   | { collection: string; kind: "remove"; id: string; before: Fields }
-  | { collection: string; kind: "single"; before: Fields; after: Fields };
+  | { collection: string; kind: "single"; before: Fields; after: Fields }
+  /** A point of a series added, replaced or removed: `before` or `after` is undefined when there was none. */
+  | { collection: string; kind: "series"; series: string; key: SeriesKey; before?: Fields; after?: Fields };
 
 /** One agent tool call that changed data: one undo step. */
 export interface UndoStep {
@@ -55,7 +58,9 @@ export class UndoLog {
     for (const [name, handle] of Object.entries(base.collections as Record<string, RecordsHandle<any> | SingleHandle<any>>)) {
       collections[name] = this.live.singles.has(name)
         ? recordingSingle(name, handle as SingleHandle<any>, changes)
-        : recordingRecords(name, handle as RecordsHandle<any>, changes);
+        : this.live.series?.has(name)
+          ? recordingSeries(name, handle as unknown as SeriesHandle<any>, this.live.series.get(name)!.key, changes)
+          : recordingRecords(name, handle as RecordsHandle<any>, changes);
     }
     return { collections } as ToolContext<any>;
   }
@@ -107,6 +112,19 @@ export class UndoLog {
   }
 
   private async undoChange(change: RecordedChange, result: UndoResult): Promise<void> {
+    if (change.kind === "series") {
+      const live = this.live.series?.get(change.collection);
+      if (!live) return;
+      const current = (await live.open(change.series)).get(change.key);
+      if (!same(current, change.after)) {
+        result.kept.push(`the point ${JSON.stringify(change.key)} of "${change.collection}" ${change.series} was changed since, kept`);
+        return;
+      }
+      if (change.before) await live.add(change.series, [change.before]);
+      else await live.remove(change.series, [change.key]);
+      result.undone++;
+      return;
+    }
     if (change.kind === "single") {
       const single = this.live.singles.get(change.collection);
       if (!single) return;
@@ -210,6 +228,32 @@ function recordingSingle(name: string, handle: SingleHandle<any>, changes: Recor
         after[field] = now[field];
       }
       if (Object.keys(after).length > 0) changes.push({ collection: name, kind: "single", before, after });
+    },
+  };
+}
+
+/** Notes, for every point a series change touches, what it was before and after. */
+function recordingSeries(name: string, handle: SeriesHandle<any>, key: string, changes: RecordedChange[]): SeriesHandle<any> {
+  const byKey = (points: Fields[]) => new Map(points.map((point) => [keyId(point[key] as SeriesKey), point]));
+  // Runs `change`, then notes each of `keys` whose point it changed.
+  const noting = async (series: string, keys: SeriesKey[], change: () => Promise<void>) => {
+    const old = byKey(await handle.points(series));
+    await change();
+    const now = byKey(await handle.points(series));
+    for (const pointKey of new Map(keys.map((each) => [keyId(each), each])).values()) {
+      const before = old.get(keyId(pointKey));
+      const after = now.get(keyId(pointKey));
+      if (!same(before, after)) changes.push({ collection: name, kind: "series", series, key: pointKey, before, after });
+    }
+  };
+  return {
+    names: () => handle.names(),
+    points: (series, range) => handle.points(series, range),
+    add: (series, points) => noting(series, points.map((point: Fields) => point[key] as SeriesKey), () => handle.add(series, points)),
+    remove: (series, keys) => noting(series, keys, () => handle.remove(series, keys)),
+    async removeSeries(series) {
+      const keys = (await handle.points(series)).map((point: Fields) => point[key] as SeriesKey);
+      await noting(series, keys, () => handle.removeSeries(series));
     },
   };
 }

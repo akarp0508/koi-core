@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { checkDeclaredName, type CollectionDefinition, type DocumentNames, type RecordNames, type SingleNames, type ValueOf } from "../core/collections.js";
+import { checkDeclaredName, type CollectionDefinition, type DocumentNames, type RecordNames, type SeriesNames, type SingleNames, type ValueOf } from "../core/collections.js";
 import { DocumentCollection } from "../core/document-collection.js";
 import { LiveDocuments } from "../core/live-documents.js";
 import { LiveRecords } from "../core/live-records.js";
+import { LiveSeries } from "../core/live-series.js";
+import type { SeriesRange } from "../core/series-store.js";
 import { HybridClock } from "../core/hybrid-clock.js";
 import { LiveSingle } from "../core/live-single.js";
 import { ApprovalQueue, guardTools } from "../core/approvals.js";
@@ -12,6 +14,7 @@ import { UndoLog } from "../core/undo-log.js";
 import type { Vault } from "../core/vault.js";
 import { useDocuments as useLiveDocuments } from "./use-documents.js";
 import { useRecords } from "./use-records.js";
+import { useSeriesNameList, useSeriesPoints } from "./use-series.js";
 import { useSingle as useLiveSingle } from "./use-single.js";
 import { APP_INTERNALS, type AppInternals, type LiveData } from "./app-internals.js";
 
@@ -42,12 +45,16 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   /** Builds (but does not start) the live objects of every declaration, in the app's folder of the vault. */
   function build(vault: Vault, deviceId: string, approvals: ApprovalQueue): LiveData {
     const appFolder = vault.app(config.name);
-    const data = { records: new Map(), singles: new Map(), documents: new Map() } as LiveData;
+    const data = { records: new Map(), singles: new Map(), documents: new Map(), series: new Map() } as LiveData;
     // One clock for the whole app, so stamps grow across all its collections.
     const clock = new HybridClock(deviceId);
     for (const [name, definition] of Object.entries(config.collections)) {
       if (definition.kind === "documents") {
         data.documents.set(name, new LiveDocuments(new DocumentCollection(appFolder, name, definition.schema)));
+        continue;
+      }
+      if (definition.kind === "series") {
+        data.series.set(name, new LiveSeries(appFolder, name, { deviceId, clock, schema: definition.schema, key: definition.key }));
         continue;
       }
       const readAtOnce = definition.kind === "records" ? definition.readAtOnce : undefined;
@@ -63,7 +70,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return data;
   }
 
-  const startable = (data: LiveData) => [...data.records.values(), ...data.singles.values(), ...data.documents.values()];
+  const startable = (data: LiveData) => [...data.records.values(), ...data.singles.values(), ...data.documents.values(), ...data.series.values()];
 
   /**
    * Loads every collection and single of the app from the vault and keeps them up to date.
@@ -119,6 +126,21 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return useLiveSingle(live);
   }
 
+  /**
+   * The points of one series of a collection declared with `series(...)`, plus add, remove and removeSeries.
+   * The series is read when first asked for (`loading` until then). `range`: `{ from, to }` by key, or `{ last: N }`.
+   *   const { points, add } = useSeries("prices", "AAPL", { last: 90 });
+   */
+  function useSeries<K extends SeriesNames<C>>(name: K, series: string, range?: SeriesRange) {
+    const live = useData("useSeries").series.get(name) as LiveSeries<ValueOf<C[K]>>;
+    return useSeriesPoints(live, series, range);
+  }
+
+  /** The names of the series in a collection declared with `series(...)`, sorted. */
+  function useSeriesNames<K extends SeriesNames<C>>(name: K): string[] {
+    return useSeriesNameList(useData("useSeriesNames").series.get(name)!);
+  }
+
   /** The app's tools (generated for the collections, plus the config's own), bound to the loaded data. Tools that change data wait for the user's approval first. */
   function useToolBox(): ToolBox {
     return useData("useToolBox").tools;
@@ -140,5 +162,5 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   }
 
   const internals: AppInternals<C, T> = { config, build, DataContext };
-  return { KoiApp, useCollection, useSingle, useDocuments, useToolBox, useUndoLog, useAction, [APP_INTERNALS]: internals };
+  return { KoiApp, useCollection, useSingle, useDocuments, useSeries, useSeriesNames, useToolBox, useUndoLog, useAction, [APP_INTERNALS]: internals };
 }
