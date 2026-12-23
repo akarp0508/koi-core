@@ -138,6 +138,16 @@ Only what the user has agreed. Built up step by step.
 - **Where:** an Undo button on each chat tool line that changed data; a "Recent AI changes" list in KoiShell's AI settings, newest first, each with Undo, plus "Undo all since…" (also for agents connected from outside, which have no chat); and an `undo_last` tool for agents, which undoes the newest AI step on this device, whichever agent made it (the agent server can't tell agents apart), never the user's own edits, and asks for approval like any change.
 - **Kept until the app closes,** in memory, per device: the changes agents made in this app on this device.
 
+## Series (#4)
+
+- **A series is a named, growing list of points**, for big histories such as daily prices: declared like records, `series(z.object({ at: z.string(), close: z.number() }), { key: "at" })`, and used in a screen as `const { points, add, remove } = useSeries("prices", "AAPL")`. A point is found by its key field; adding a point whose key exists replaces it.
+- **Files are JSON Lines, per device:** `prices/AAPL/devices/<device>.jsonl`, one line per change, so adding a point appends a line. Every device appends only to its own file; apps read all of them and merge by key, newest stamp wins (as records do).
+- **Every change is an appended line with a stamp:** a replaced point is a newer line with the same key, a removed one a line `{ "<key>": ..., "deleted": true, "stamp": ... }`. When more than half of a device's lines are replaced or removed ones, the app rewrites its own file without them (temp file, then rename).
+- **A series is read only when a screen opens it:** `useSeries` reads that series, then keeps it live; the app knows the names of all series without reading them.
+- **Order and ranges:** points are sorted by their key (text as text, numbers as numbers). `useSeries` takes a range, `{ from, to }` by key or `{ last: N }`, so a screen doesn't hand thousands of points to React; the whole series is still read once.
+- **Names and lifecycle:** a series exists once it has a point (no separate create). Names are file-safe: letters, digits, `-`, `_` and `.` (`AAPL`, `steps-2026`, `BRK.B`); others are refused with a clear error. `removeSeries(name)` removes every point (a deleted marker for each, so other devices' points go too) and the series leaves the list. A schema may not use the field names `stamp` and `deleted`, checked at start.
+- **AI tools,** generated like those of records: read-only by default, `<name>_series` (the names, with point counts and the first and last key) and `<name>_points { series, from?, to?, last? }` (at most 500 points per call). With `"write"` in the tools config, `<name>_add { series, points }` and `<name>_remove { series, keys }`, which ask approval and can be undone.
+
 ## AI
 
 Agreed (all of them are decided):
