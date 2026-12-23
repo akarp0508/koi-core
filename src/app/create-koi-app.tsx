@@ -21,6 +21,8 @@ export interface KoiAppConfig<C> extends KoiAppSettings {
   tools?: ToolsConfig<C>;
   /** `false` leaves out the in-app chat (the agent server stays). Only matters for apps that pass `tools`. */
   chat?: false;
+  /** What the app is, for AI agents: a sentence or two on the data (e.g. "A kanban board: columns hold cards in order"). Given to the in-app chat and to every agent that connects. */
+  about?: string;
 }
 
 
@@ -45,7 +47,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
 
   /** Runs the agent server, inside the loaded data (it needs the tools). */
   function Agents({ platform, approvals, children }: { platform: VaultPlatform; approvals?: ApprovalQueue; children: ReactNode }) {
-    return <AgentServerProvider platform={platform} tools={bare.useToolBox()} approvals={approvals} appName={appName} chat={config.chat !== false}>{children}</AgentServerProvider>;
+    return <AgentServerProvider platform={platform} tools={bare.useToolBox()} approvals={approvals} appName={appName} chat={config.chat !== false} about={config.about}>{children}</AgentServerProvider>;
   }
 
   function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {

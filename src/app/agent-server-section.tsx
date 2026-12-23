@@ -7,6 +7,12 @@ import { SingleValue } from "../core/single-value.js";
 import type { ToolBox } from "../core/tools.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 
+/** What Claude Code is told in the in-app chat. */
+export function chatInstructions(appName: string, about: string | undefined): string {
+  const intro = `You work inside the app "${appName}", for its user. Use the app's tools to read or change their data, and keep answers short.`;
+  return about ? `${intro}\n\nAbout the app: ${about}` : intro;
+}
+
 const AgentServerContext = createContext<{ server: AgentServer; approvals?: ApprovalQueue; chat?: ChatSession } | undefined>(undefined);
 
 /**
@@ -14,7 +20,7 @@ const AgentServerContext = createContext<{ server: AgentServer; approvals?: Appr
  * app's data (it needs the tools). It starts the server if this device has it switched on, and stops
  * it when the app closes. The settings popup then shows its section.
  */
-export function AgentServerProvider({ platform, tools, approvals, appName, chat: withChat, children }: { platform: VaultPlatform; tools: ToolBox; approvals?: ApprovalQueue; appName: string; chat: boolean; children: ReactNode }) {
+export function AgentServerProvider({ platform, tools, approvals, appName, about, chat: withChat, children }: { platform: VaultPlatform; tools: ToolBox; approvals?: ApprovalQueue; appName: string; about?: string; chat: boolean; children: ReactNode }) {
   const [running, setRunning] = useState<{ server: AgentServer; chat?: ChatSession }>();
 
   useEffect(() => {
@@ -27,11 +33,11 @@ export function AgentServerProvider({ platform, tools, approvals, appName, chat:
       const files = await platform.configFileSystem();
       const settings = await SingleValue.open(files, agentServerSettings, "ai.json");
       if (!current) return;
-      created = new AgentServer(api, tools, settings);
+      created = new AgentServer(api, tools, settings, undefined, about);
       if (withChat && platform.chat) {
         const saved = await SingleValue.open(files, chatSettings, "chat.json");
         if (!current) return;
-        chat = new ChatSession(platform.chat, saved, created, `You work inside the app "${appName}", for its user. Use the app's tools to read or change their data, and keep answers short.`);
+        chat = new ChatSession(platform.chat, saved, created, chatInstructions(appName, about));
         await chat.start();
         if (!current) return chat.dispose();
       }
@@ -44,7 +50,7 @@ export function AgentServerProvider({ platform, tools, approvals, appName, chat:
       void created?.shutdown();
       setRunning(undefined);
     };
-  }, [platform, tools, appName, withChat]);
+  }, [platform, tools, appName, about, withChat]);
 
   if (!running) return <>{children}</>;
   return <AgentServerContext.Provider value={{ ...running, approvals }}>{children}</AgentServerContext.Provider>;

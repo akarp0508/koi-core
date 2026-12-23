@@ -32,15 +32,23 @@ pub struct Bridge {
     shutdown: Mutex<Option<oneshot::Sender<()>>>,
 }
 
+/// What the app is, for agents: handed to every agent that connects (MCP's `instructions`).
+type About = Option<String>;
+
 #[derive(Clone)]
 struct PageTools {
     app: AppHandle,
     bridge: Arc<Bridge>,
+    about: About,
 }
 
 impl ServerHandler for PageTools {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+        let config = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
+        match &self.about {
+            Some(about) => config.with_instructions(about.clone()),
+            None => config,
+        }
     }
 
     async fn list_tools(
@@ -87,7 +95,7 @@ impl ServerHandler for PageTools {
 /// Starts the server on 127.0.0.1:`port`. Only requests with `Authorization: Bearer <token>` get through.
 /// Fails (with the reason) if the port is taken.
 #[tauri::command]
-pub async fn mcp_start(app: AppHandle, bridge: State<'_, Arc<Bridge>>, port: u16, token: String) -> Result<(), String> {
+pub async fn mcp_start(app: AppHandle, bridge: State<'_, Arc<Bridge>>, port: u16, token: String, about: Option<String>) -> Result<(), String> {
     let bridge = bridge.inner().clone();
     stop(&bridge);
 
@@ -95,7 +103,7 @@ pub async fn mcp_start(app: AppHandle, bridge: State<'_, Arc<Bridge>>, port: u16
     let service = {
         let bridge = bridge.clone();
         StreamableHttpService::new(
-            move || Ok(PageTools { app: app.clone(), bridge: bridge.clone() }),
+            move || Ok(PageTools { app: app.clone(), bridge: bridge.clone(), about: about.clone() }),
             Arc::new(LocalSessionManager::default()),
             StreamableHttpServerConfig::default(),
         )

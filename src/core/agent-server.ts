@@ -4,8 +4,8 @@ import type { ToolBox } from "./tools.js";
 
 /** The server in the app's Tauri part, as the page sees it (desktop only). */
 export interface AgentServerApi {
-  /** Starts listening on localhost. Rejects with the reason if the port is taken. */
-  start(port: number, token: string): Promise<void>;
+  /** Starts listening on localhost. `about` is handed to every agent that connects. Rejects with the reason if the port is taken. */
+  start(port: number, token: string, about?: string): Promise<void>;
   stop(): Promise<void>;
   /** Replaces the tool list agents see. */
   register(tools: { name: string; description: string; inputSchema: Record<string, unknown> }[]): Promise<void>;
@@ -58,6 +58,8 @@ export class AgentServer {
     private tools: ToolBox,
     private settings: SingleValue<AgentServerSettings>,
     private randomPortFn: () => number = randomPort,
+    /** What the app is, for agents (the `about` option of createKoiApp). */
+    private about?: string,
   ) {}
 
   /** Starts the server if the saved settings say it is on. Call once when the app starts. */
@@ -147,7 +149,7 @@ export class AgentServer {
       for (let attempt = 0; attempt < PORT_TRIES; attempt++) {
         const candidate = port ?? this.randomPortFn();
         try {
-          await this.api.start(candidate, token);
+          await this.api.start(candidate, token, this.about);
           port = candidate;
           failure = "";
           break;

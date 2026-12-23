@@ -10,7 +10,7 @@ interface McpCall {
 
 /** The agent server in the app's Tauri part (its `mcp_*` commands and `mcp-call` events). Only for apps that pass `tools`. */
 export const desktopAgentServer: AgentServerApi = {
-  start: (port, token) => invoke("mcp_start", { port, token }),
+  start: (port, token, about) => invoke("mcp_start", { port, token, about }),
   stop: () => invoke("mcp_stop"),
   register: (tools) => invoke("mcp_register", { tools }),
   onCall: (handler) =>

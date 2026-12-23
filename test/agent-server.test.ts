@@ -11,7 +11,7 @@ function fakeApi(takenPorts: number[] = []) {
     registered: [] as string[][],
     stops: 0,
     listening: false,
-    start: vi.fn(async (port: number, token: string) => {
+    start: vi.fn(async (port: number, token: string, _about?: string) => {
       if (takenPorts.includes(port)) throw new Error("address in use");
       api.started.push({ port, token });
       api.listening = true;
@@ -37,12 +37,12 @@ const box: ToolBox = {
   summary: async () => undefined,
 };
 
-async function setup(api = fakeApi(), saved?: object) {
+async function setup(api = fakeApi(), saved?: object, about?: string) {
   const fs = new InMemoryFileSystem();
   if (saved) await fs.writeText("ai.json", JSON.stringify(saved));
   const settings = await SingleValue.open(fs, agentServerSettings, "ai.json");
   const ports = [47100, 47200, 47300, 47400, 47500, 47600];
-  const server = new AgentServer(api as unknown as AgentServerApi, box, settings, () => ports.shift()!);
+  const server = new AgentServer(api as unknown as AgentServerApi, box, settings, () => ports.shift()!, about);
   return { api, settings, server, fs };
 }
 
@@ -63,6 +63,12 @@ describe("AgentServer", () => {
     expect((state as { token: string }).token).toHaveLength(48);
     expect(api.registered).toEqual([["echo"]]);
     expect(await api.call("echo", { a: 1 })).toEqual({ ok: true, text: '{"a":1}' });
+  });
+
+  test("the app's `about` text is given to the server, so every agent that connects gets it", async () => {
+    const { api, server } = await setup(fakeApi(), undefined, "A kanban board.");
+    await server.enable();
+    expect(api.start).toHaveBeenCalledWith(expect.any(Number), expect.any(String), "A kanban board.");
   });
 
   test("a saved 'on' starts at the next launch with the same port and token", async () => {

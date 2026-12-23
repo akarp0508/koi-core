@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
+import { chatInstructions } from "../src/app/agent-server-section";
 import { createKoiApp } from "../src/app/index";
 import { describeAndroidFolder } from "../src/android/platform";
 import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ChatApi, type ChatEvent, type ToolBox, type VaultPlatform } from "../src/index";
@@ -284,4 +285,11 @@ test("no Chat button with `chat: false`, or where the platform has no chat", asy
     expect(screen.queryByRole("button", { name: /Chat/ })).toBeNull();
     cleanup();
   }
+});
+
+test("the chat's instructions add the app's about text when there is one", () => {
+  expect(chatInstructions("Koiban", undefined)).not.toContain("About the app");
+  const text = chatInstructions("Koiban", "A kanban board: columns hold cards in order.");
+  expect(text).toContain('app "Koiban"');
+  expect(text).toContain("About the app: A kanban board: columns hold cards in order.");
 });
