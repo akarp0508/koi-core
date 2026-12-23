@@ -28,23 +28,25 @@ const cardStyle: CSSProperties = {
   borderRadius: "var(--radius-m)",
 };
 const actionsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "var(--space-2)", marginTop: "var(--space-4)" };
+// One full-width button per row (a grid stretches its items), for cards with many buttons.
+const stackedActionsStyle: CSSProperties = { display: "grid", gap: "var(--space-2)", marginTop: "var(--space-4)" };
 const mutedStyle: CSSProperties = { color: "var(--muted)" };
 const folderStyle: CSSProperties = { fontFamily: "var(--font-mono)", wordBreak: "break-all" };
 
-function Card({ appName, title, children, actions }: { appName: string; title: string; children: ReactNode; actions?: ReactNode }) {
+export function Card({ appName, title, children, actions, stacked = false }: { appName: string; title: string; children: ReactNode; actions?: ReactNode; stacked?: boolean }) {
   return (
     <main style={pageStyle}>
       <section style={cardStyle} aria-live="polite">
         <Brand name={appName} />
         <h1 style={{ fontSize: "var(--font-l)", margin: "var(--space-4) 0 var(--space-2)" }}>{title}</h1>
         {children}
-        {actions && <div style={actionsStyle}>{actions}</div>}
+        {actions && <div style={stacked ? stackedActionsStyle : actionsStyle}>{actions}</div>}
       </section>
     </main>
   );
 }
 
-const Folder = ({ name }: { name: string }) => <p style={folderStyle}>{name}</p>;
+export const Folder = ({ name }: { name: string }) => <p style={folderStyle}>{name}</p>;
 
 /** The screen for one step of the start-up flow (all but "ready"). */
 export function StartupScreen({ appName, state, actions }: { appName: string; state: VaultSetupState; actions: StartupActions }) {

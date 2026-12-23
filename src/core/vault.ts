@@ -1,4 +1,4 @@
-import type { FileSystem } from "./file-system.js";
+import { FileNotFoundError, type FileSystem } from "./file-system.js";
 import { ScopedFileSystem } from "./scoped-file-system.js";
 
 const MARKER_FOLDER = ".koi-core";
@@ -47,6 +47,27 @@ export async function setUpVault(fs: FileSystem): Promise<void> {
   await fs.writeText(VERSION_FILE, `${VAULT_VERSION}\n`);
 }
 
+function checkAppName(name: string): void {
+  if (name === "" || name.startsWith(".") || name.includes("/")) throw new Error(`Not a valid app name: "${name}"`);
+}
+
+/** The paths of every file under `folder`, relative to it (none if it doesn't exist). */
+async function filesIn(fs: FileSystem, folder: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await fs.list(folder);
+  } catch (error) {
+    if (error instanceof FileNotFoundError) return [];
+    throw error;
+  }
+  const files: string[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "file") files.push(entry.name);
+    else for (const inner of await filesIn(fs, `${folder}/${entry.name}`)) files.push(`${entry.name}/${inner}`);
+  }
+  return files;
+}
+
 /** A set-up vault. Gives each app its own folder, plus a shared one. */
 export class Vault {
   private fs: FileSystem;
@@ -64,14 +85,35 @@ export class Vault {
 
   /** The folder of one app, e.g. "kanban". The app cannot see anything outside it. */
   app(name: string): FileSystem {
-    if (name === "" || name.startsWith(".") || name.includes("/")) {
-      throw new Error(`Not a valid app name: "${name}"`);
-    }
+    checkAppName(name);
     return new ScopedFileSystem(this.fs, name);
   }
 
   /** The folder for data that several apps use, e.g. prices. */
   shared(): FileSystem {
     return new ScopedFileSystem(this.fs, SHARED_FOLDER);
+  }
+
+  /**
+   * Moves every file of the app folder `from` to `to` (e.g. "koiban" to "koiban.broken-2026-12-23"), so the
+   * app starts with no data while nothing is lost. File by file, as files are all a FileSystem can rename;
+   * the emptied folders stay. Gives the number of files moved.
+   */
+  async moveApp(from: string, to: string): Promise<number> {
+    checkAppName(from);
+    checkAppName(to);
+    if (await this.fs.exists(to)) throw new Error(`There is already a folder "${to}" in the vault`);
+    const files = await filesIn(this.fs, from);
+    for (const file of files) await this.fs.rename(`${from}/${file}`, `${to}/${file}`);
+    return files.length;
+  }
+
+  /** A name for moving `name` aside that isn't taken yet: "koiban.broken-2026-12-23", then "...-2", "-3"... */
+  async freeAsideName(name: string, today: Date = new Date()): Promise<string> {
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const base = `${name}.broken-${day}`;
+    let candidate = base;
+    for (let number = 2; await this.fs.exists(candidate); number++) candidate = `${base}-${number}`;
+    return candidate;
   }
 }

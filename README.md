@@ -8,6 +8,7 @@ A general-purpose core for Tauri + React apps on desktop (Linux, Windows, macOS)
 - **Live updates:** changes arriving from other devices show up without a restart.
 - **AI (desktop):** an app can offer its data to AI agents as tools, with the user's approval for every change, and an in-app chat that runs the user's own Claude Code.
 - **Start-up flow:** choosing, checking and setting up the vault, with screens.
+- **Error screen:** an error while loading the data, or a crash in a screen, shows a card with Try again, Restart app, Choose another folder and Start blank… (moves the app's folder aside to `<app>.broken-<date>`), never a blank window.
 
 See [docs/planning/](docs/planning/README.md) for what is decided and why.
 
