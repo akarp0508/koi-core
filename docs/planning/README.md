@@ -129,6 +129,14 @@ Only what the user has agreed. Built up step by step.
   10. `data.ts` exports `app` (`export const app = createKoiApp(...)`).
 - **Existing apps** get the import line (and lose rules it then covers) when we next work on each.
 
+## Undo for changes made by AI agents (#38)
+
+- **koi-core records what an agent's tool changes, at the collections:** every create, update and delete made through the `collections` handles a tool gets, with the values from before. This covers generated tools and an app's own tools alike, with nothing extra to write. What a tool does outside those handles (a web request, files through another library) can't be undone; the guide tells app authors to change data only through `collections`.
+- **One tool call is one undo step,** however many records it touched. Undo puts the old values back as normal edits, which sync like any change. There is no redo; an undone step leaves the list.
+- **A field changed again since the agent** (by the user or another device) **is kept,** and Undo says which ("title was changed since, kept"). Undoing a create deletes the record unless it was edited since (then it is kept, and Undo says so); undoing a delete brings the record back.
+- **Where:** an Undo button on each chat tool line that changed data; a "Recent AI changes" list in KoiShell's AI settings, newest first, each with Undo, plus "Undo all since…" (also for agents connected from outside, which have no chat); and an `undo_last` tool for agents, which undoes the newest step that agent's session made (never the user's own edits) and asks for approval like any change.
+- **Kept until the app closes,** in memory, per device: the changes agents made in this app on this device.
+
 ## AI
 
 Agreed (all of them are decided):
