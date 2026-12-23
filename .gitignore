@@ -1,3 +1,2 @@
 node_modules
 dist
-# Build output if the template is opened or built in place (an editor's Rust tooling does that)
