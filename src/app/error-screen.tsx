@@ -74,7 +74,7 @@ export function ErrorScreen({ appName, folder, error, actions }: { appName: stri
         <ConfirmDialog
           open
           title="Start blank?"
-          summary={`Start ${appName} with no data? Its files are moved to a "${appName}.broken-…" folder in the vault, on every device. Other apps keep theirs.`}
+          summary={`Start ${appName} with no data? Its files are moved to a "${appName}.broken-…" folder in the vault, and other apps keep theirs. Close ${appName} on your other devices first: one that is still open puts its copy of the data back.`}
           confirmLabel="Start blank"
           rejectLabel="Cancel"
           danger
