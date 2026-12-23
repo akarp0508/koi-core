@@ -84,7 +84,7 @@ Only what the user has agreed. Built up step by step.
 
 ## AI
 
-Agreed (the details of the generated tools, such as partial updates and paging, are left to decide when they are built):
+Agreed (all of them are decided):
 
 - **Kind of AI:** external agents work on an app's data through tools. There is no model or API key inside koi-core; the user's own agent does the work.
 - **Apps define the tools.** koi-core makes read, create, update and delete tools for every collection by itself, from the collection's Zod schema. An app can switch some off and replace them (e.g. koiban turns off the plain card delete, because a card's id also has to leave its column's list), and can add custom tools that are not tied to a collection (e.g. "move card to column").
@@ -120,6 +120,11 @@ Agreed (the details of the generated tools, such as partial updates and paging, 
   - `ConfirmDialog`: a summary, an optional details area, Reject and Approve buttons and an optional "don't ask again" choice. It is the approval dialog, and koiban's hand-made delete-column confirmation moves onto it.
   - `CopyField`: a read-only value with a Copy button, for the server address, token and Claude Code command.
 - **AI settings** appear in AppShell's existing settings popup, under the theme picker, only in apps that define tools: a switch for the server, the address, token and command as `CopyField`s, a button to regenerate the token and one to reset the remembered approvals.
+- **Generated tool details:**
+  - `<collection>_list` returns up to `limit` records (default 100) starting at `offset`, keeping only those whose fields equal the optional `where` values, and says the total count so the agent knows there are more. Records come in a fixed order (sorted by id), so a page does not change between calls. There are no cursors, sorting or searching for now. Paging limits what the agent receives, not what is read: koi-core loads every collection into memory at start.
+  - `<collection>_update` changes only the fields it is given; the others stay as they are.
+  - A tool returns the record(s) as JSON text including their ids, a delete says what was deleted, and a bad input returns the validation message (e.g. `title: Required`) as a tool error, so the agent can correct itself and try again.
+- **Piece 2 delivers** (koi-core only, no UI, tested on the in-memory vault): the tool list an app's config produces (generated tools plus custom ones, with the generated ones switched off or replaced as configured), bound to the app's live data once the vault is open; and `callTool(name, input)`, which checks the input with Zod, runs the tool and returns the result or the validation error. Registering the tools with the server and the approval flow come in later pieces.
 - **Pieces of work, in order** (each is planned with the user before it is built):
   1. **Spike:** a throwaway check that a Rust MCP server on `localhost` can pass one call to the web page and return its result, and that Claude Code connects to it (`claude mcp add`). It tells whether "tools run in the web page" works, before anything is built on it.
   2. **Tool definitions** in koi-core, no UI: the `Tool` type, the generated list/get/create/update/delete tools per collection, `ctx.collections`, approval and summary settings, with tests on the in-memory vault.
