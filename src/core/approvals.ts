@@ -1,7 +1,10 @@
 import type { Tool, ToolBox, ToolResult } from "./tools.js";
 
-/** How long an approved tool stays approved: just this call, until the app closes, or for good on this device. */
-export type ApprovalChoice = "every" | "session" | "always";
+/**
+ * How long an approval lasts: just this call ("every"), this tool until the app closes ("session"), this
+ * tool for good on this device ("always"), or every tool until the app closes ("all").
+ */
+export type ApprovalChoice = "every" | "session" | "always" | "all";
 
 /** A tool call waiting for the user's answer. */
 export interface ApprovalRequest {
@@ -32,6 +35,8 @@ export class ApprovalQueue {
   private timeoutMs: number;
   private always: Set<string>;
   private session = new Set<string>();
+  // Every tool is approved, until the app closes (never saved).
+  private allowAll = false;
   private onAlwaysChange: ((names: string[]) => void) | undefined;
   private waiting = new Map<number, { request: ApprovalRequest; settle: (answer: ApprovalAnswer) => void; timer: ReturnType<typeof setTimeout> }>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
@@ -47,7 +52,7 @@ export class ApprovalQueue {
 
   /** Waits for the user to approve the call. Approved at once if the tool was remembered. */
   request(tool: string, input: unknown, summary: string | undefined): Promise<ApprovalAnswer> {
-    if (this.isRemembered(tool)) return Promise.resolve({ approved: true });
+    if (this.allowAll || this.isRemembered(tool)) return Promise.resolve({ approved: true });
     return new Promise((resolve) => {
       const request: ApprovalRequest = { id: this.nextId++, tool, summary, input };
       const settle = (answer: ApprovalAnswer) => {
@@ -69,6 +74,13 @@ export class ApprovalQueue {
     if (!approved) return entry.settle({ approved: false, reason: "rejected" });
 
     const tool = entry.request.tool;
+    if (choice === "all") {
+      this.allowAll = true;
+      entry.settle({ approved: true });
+      for (const other of [...this.waiting.values()]) other.settle({ approved: true });
+      this.publish(); // the settings show that everything is allowed
+      return;
+    }
     if (choice === "session") this.session.add(tool);
     if (choice === "always" && !this.always.has(tool)) {
       this.always.add(tool);
@@ -85,13 +97,26 @@ export class ApprovalQueue {
     for (const entry of [...this.waiting.values()]) entry.settle({ approved: false, reason });
   }
 
-  /** Forgets everything remembered, for this session and for good. */
+  /** Forgets everything remembered, for this session and for good, and stops allowing all tools. */
   reset(): void {
     this.session.clear();
+    this.stopAllowingAll();
     if (this.always.size > 0) {
       this.always.clear();
       this.onAlwaysChange?.([]);
     }
+  }
+
+  /** Stops approving every tool; tools remembered one by one stay remembered. */
+  stopAllowingAll(): void {
+    if (!this.allowAll) return;
+    this.allowAll = false;
+    this.publish();
+  }
+
+  /** Whether every tool is approved until the app closes ("All tools" was chosen). */
+  isAllowingAll(): boolean {
+    return this.allowAll;
   }
 
   /** The tool names approved for good. */

@@ -78,6 +78,10 @@ function AgentServerSection({ appName, server, approvals }: { appName: string; s
     () => server.getSnapshot(),
   );
   const [remembered, setRemembered] = useState(false);
+  const allAllowed = useSyncExternalStore(
+    (listener) => approvals?.subscribe(listener) ?? (() => {}),
+    () => approvals?.isAllowingAll() ?? false,
+  );
   const on = state.status === "running" || state.status === "starting";
   const address = state.status === "running" ? `http://127.0.0.1:${state.port}/mcp` : "";
   const command =
@@ -95,6 +99,12 @@ function AgentServerSection({ appName, server, approvals }: { appName: string; s
         onChange={(event) => void (event.target.checked ? server.enable() : server.disable())}
       />
       {state.status === "error" && <div role="alert" style={errorStyle}>{state.message}</div>}
+      {allAllowed && (
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+          <span>All tools are allowed until you close the app.</span>
+          <Button size="small" onClick={() => approvals?.stopAllowingAll()}>Ask again</Button>
+        </div>
+      )}
       {state.status === "running" && (
         <>
           <CopyField label="Address" value={address} />

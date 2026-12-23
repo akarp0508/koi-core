@@ -49,8 +49,9 @@ function ApprovalDialog({ queue }: { queue: ApprovalQueue }) {
         defaultValue: "every",
         options: [
           { value: "every", label: "Every time" },
-          { value: "session", label: "Not until I close the app" },
-          { value: "always", label: "Never (this device)" },
+          { value: "session", label: "This tool, until I close the app" },
+          { value: "all", label: "All tools, until I close the app", hint: "Includes deleting things" },
+          { value: "always", label: "This tool, never ask (this device)" },
         ],
       }}
       onConfirm={(choice) => queue.answer(request.id, true, choice)}

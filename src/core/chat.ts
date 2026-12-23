@@ -23,7 +23,8 @@ export type ChatSettings = z.infer<typeof chatSettings>;
 /** Same shape as koi-ui's ChatMessage. */
 export interface ChatEntry {
   id: string;
-  role: "user" | "agent" | "note";
+  /** `tool` is a tool the agent used: the chat groups several in a row. */
+  role: "user" | "agent" | "note" | "tool";
   text: string;
   /** Shown when the person expands a note: what a tool was given and what it returned. */
   details?: string;
@@ -180,7 +181,7 @@ export class ChatSession {
     if (event.type === "message_start") this.currentAgent = undefined;
     else if (event.type === "content_block_start" && event.content_block?.type === "tool_use") {
       this.currentAgent = undefined;
-      const id = this.note(`Used ${toolName(String(event.content_block.name))}`);
+      const id = this.add("tool", `Used ${toolName(String(event.content_block.name))}`);
       this.toolNotes.set(String(event.content_block.id), id);
     } else if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
       this.appendAgent(String(event.delta.text));
@@ -220,11 +221,15 @@ export class ChatSession {
     this.set({ ...this.state, messages: this.state.messages.map((message) => (message.id === id ? { ...message, text: message.text + text } : message)) });
   }
 
-  /** Adds a note and gives its id. */
   private note(text: string): string {
+    return this.add("note", text);
+  }
+
+  /** Adds a note or tool line and gives its id. */
+  private add(role: "note" | "tool", text: string): string {
     this.currentAgent = undefined;
     const id = this.newId();
-    this.set({ ...this.state, messages: [...this.state.messages, { id, role: "note", text }] });
+    this.set({ ...this.state, messages: [...this.state.messages, { id, role, text }] });
     return id;
   }
 

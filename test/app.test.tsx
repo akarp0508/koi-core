@@ -299,3 +299,39 @@ test("the chat's instructions add the app's about text when there is one", () =>
   expect(text).toContain('app "Koiban"');
   expect(text).toContain("About the app: A kanban board: columns hold cards in order.");
 });
+
+test("choosing 'All tools' in the approval dialog lets the next change through, and the settings say so and can stop it", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  let box: ToolBox | undefined;
+  function GrabTools() {
+    box = useWriteToolBox();
+    return <p>{useWriteCollection("tasks").records.length} tasks</p>;
+  }
+  render(
+    <WriteApp platform={{ ...fakePlatform({ vault }, "vault"), agentServer: fakeServer().api }}>
+      <WriteShell nav={null}><GrabTools /></WriteShell>
+    </WriteApp>,
+  );
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("0 tasks");
+
+  await act(async () => void box!.call("tasks_create", { title: "One" }));
+  await screen.findByText("An agent wants to make a change");
+  await act(async () => screen.getByLabelText("All tools, until I close the app").click());
+  await click("Approve");
+  expect(await screen.findByText("1 tasks")).toBeTruthy();
+
+  // The next change runs without any dialog.
+  await act(async () => void (await box!.call("tasks_create", { title: "Two" })));
+  expect(await screen.findByText("2 tasks")).toBeTruthy();
+  expect(screen.queryByText("An agent wants to make a change")).toBeNull();
+
+  await click("Settings");
+  expect(await screen.findByText("All tools are allowed until you close the app.")).toBeTruthy();
+  await click("Ask again");
+  expect(screen.queryByText("All tools are allowed until you close the app.")).toBeNull();
+  await act(async () => void box!.call("tasks_create", { title: "Three" }));
+  expect(await screen.findByText("An agent wants to make a change")).toBeTruthy();
+});

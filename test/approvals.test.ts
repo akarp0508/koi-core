@@ -86,6 +86,50 @@ describe("ApprovalQueue", () => {
     expect(await later.request("a", {}, undefined)).toEqual({ approved: true });
   });
 
+  test("'all' approves every waiting request and every later one, of any tool, until stopped or reset", async () => {
+    const queue = new ApprovalQueue();
+    let changes = 0;
+    queue.subscribe(() => changes++);
+    const first = queue.request("a", {}, undefined);
+    const other = queue.request("b", {}, undefined);
+    queue.answer(1, true, "all");
+    expect(await first).toEqual({ approved: true });
+    expect(await other).toEqual({ approved: true });
+    expect(queue.isAllowingAll()).toBe(true);
+    expect(await queue.request("c", {}, undefined)).toEqual({ approved: true }); // no waiting
+    expect(queue.getSnapshot()).toEqual([]);
+    expect(changes).toBeGreaterThan(0);
+
+    queue.stopAllowingAll();
+    expect(queue.isAllowingAll()).toBe(false);
+    const asked = queue.request("c", {}, undefined);
+    expect(queue.getSnapshot()).toHaveLength(1);
+    queue.cancelAll();
+    await asked;
+  });
+
+  test("'all' is never saved, and stopping it keeps what was remembered tool by tool", async () => {
+    const saved: string[][] = [];
+    const queue = new ApprovalQueue({ always: ["kept"], onAlwaysChange: (names) => saved.push(names) });
+    const answer = queue.request("a", {}, undefined);
+    queue.answer(1, true, "all");
+    await answer;
+    expect(saved).toEqual([]);
+    queue.stopAllowingAll();
+    expect(await queue.request("kept", {}, undefined)).toEqual({ approved: true });
+    queue.answer(99, true, "all"); // an unknown id changes nothing
+    expect(queue.isAllowingAll()).toBe(false);
+  });
+
+  test("reset also stops allowing all tools", async () => {
+    const queue = new ApprovalQueue();
+    const answer = queue.request("a", {}, undefined);
+    queue.answer(1, true, "all");
+    await answer;
+    queue.reset();
+    expect(queue.isAllowingAll()).toBe(false);
+  });
+
   test("a rejection never remembers anything", async () => {
     const queue = new ApprovalQueue();
     const first = queue.request("a", {}, undefined);

@@ -68,7 +68,7 @@ describe("ChatSession", () => {
     line(delta("Found 3."));
     end();
     expect(chat.getSnapshot().messages.map((m) => [m.role, m.text])).toEqual([
-      ["user", "List"], ["agent", "Let me look."], ["note", "Used cards_list"], ["agent", "Found 3."],
+      ["user", "List"], ["agent", "Let me look."], ["tool", "Used cards_list"], ["agent", "Found 3."],
     ]);
   });
 
@@ -79,7 +79,7 @@ describe("ChatSession", () => {
     line({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu1", name: "mcp__app__cards_list", input: { limit: 5 } }] } });
     line({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: [{ type: "text", text: '{"total":1}' }] }] } });
     end();
-    const note = chat.getSnapshot().messages.find((m) => m.role === "note")!;
+    const note = chat.getSnapshot().messages.find((m) => m.role === "tool")!;
     expect(note.text).toBe("Used cards_list");
     expect(note.details).toBe('Input:\n{\n  "limit": 5\n}\n\nResult:\n{"total":1}');
   });
