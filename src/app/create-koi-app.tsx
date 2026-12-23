@@ -45,7 +45,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
 
   /** Runs the agent server, inside the loaded data (it needs the tools). */
   function Agents({ platform, approvals, children }: { platform: VaultPlatform; approvals?: ApprovalQueue; children: ReactNode }) {
-    return <AgentServerProvider platform={platform} tools={bare.useToolBox()} approvals={approvals}>{children}</AgentServerProvider>;
+    return <AgentServerProvider platform={platform} tools={bare.useToolBox()} approvals={approvals} appName={appName} chat={config.chat !== false}>{children}</AgentServerProvider>;
   }
 
   function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {

@@ -4,7 +4,7 @@ import { afterEach, beforeAll, expect, test } from "vitest";
 import { z } from "zod";
 import { createKoiApp } from "../src/app/index";
 import { describeAndroidFolder } from "../src/android/platform";
-import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ToolBox, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ChatApi, type ChatEvent, type ToolBox, type VaultPlatform } from "../src/index";
 
 const { KoiApp, KoiShell, useCollection, useToolBox } = createKoiApp({
   name: "tasks",
@@ -213,6 +213,75 @@ test("without a server on the platform (a phone), or without tools, there is no 
     await click("Settings");
     await screen.findByText("General");
     expect(screen.queryByLabelText(/Let AI agents/)).toBeNull();
+    cleanup();
+  }
+});
+
+function fakeChat() {
+  let listener: ((event: ChatEvent) => void) | undefined;
+  const sent: string[] = [];
+  const api: ChatApi = {
+    send: async ({ message }) => {
+      sent.push(message);
+      return 1;
+    },
+    cancel: async () => {},
+    onEvent: async (handler) => {
+      listener = handler;
+      return () => {};
+    },
+  };
+  const say = (text: string) => {
+    const line = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
+    listener!({ run: 1, kind: "line", line });
+  };
+  return { api, sent, say };
+}
+
+const { KoiApp: NoChatApp, KoiShell: NoChatShell } = createKoiApp({
+  name: "no-chat",
+  collections: { tasks: records(z.object({ title: z.string() })) },
+  tools: {},
+  chat: false,
+});
+
+test("the Chat button opens a panel, switches the server on, and shows the streamed reply", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  const { api: server, calls } = fakeServer();
+  const chat = fakeChat();
+  const platform = { ...fakePlatform({ vault }, "vault"), agentServer: server, chat: chat.api };
+  render(<AiApp platform={platform}><AiShell nav={null}><p>Hi</p></AiShell></AiApp>);
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("Hi");
+  await click("Chat");
+  expect(await screen.findByText(/Switched on the AI server for this chat/)).toBeTruthy();
+  expect(calls.some((call) => call.startsWith("start "))).toBe(true);
+
+  const box = screen.getByPlaceholderText("Write a message…") as HTMLTextAreaElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "How many tasks?");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click("Send");
+  expect(chat.sent).toEqual(["How many tasks?"]);
+  await act(async () => chat.say("None yet."));
+  expect(screen.getByText("None yet.")).toBeTruthy();
+});
+
+test("no Chat button with `chat: false`, or where the platform has no chat", async () => {
+  for (const [App, Shell, extra] of [
+    [NoChatApp, NoChatShell, { agentServer: fakeServer().api, chat: fakeChat().api }],
+    [AiApp, AiShell, { agentServer: fakeServer().api }],
+  ] as const) {
+    const vault = new InMemoryFileSystem();
+    await setUpVault(vault);
+    render(<App platform={{ ...fakePlatform({ vault }, "vault"), ...extra }}><Shell nav={null}><p>Hi</p></Shell></App>);
+    await screen.findByText("Choose a vault folder");
+    await click("Choose folder…");
+    await screen.findByText("Hi");
+    expect(screen.queryByRole("button", { name: /Chat/ })).toBeNull();
     cleanup();
   }
 });

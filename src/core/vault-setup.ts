@@ -1,4 +1,5 @@
 import type { AgentServerApi } from "./agent-server.js";
+import type { ChatApi } from "./chat.js";
 import { makeDeviceId } from "./device-id.js";
 import { DeviceSettings, vaultLocationSchema } from "./device-settings.js";
 import type { FileSystem } from "./file-system.js";
@@ -21,6 +22,8 @@ export interface VaultPlatform {
   requestAttention?(): void;
   /** The agent server (desktop only), for apps that offer tools. Missing where agents can't connect. */
   agentServer?: AgentServerApi;
+  /** Claude Code for the in-app chat (desktop only). Missing where it can't run. */
+  chat?: ChatApi;
 }
 
 /** Where the start-up flow is. The app draws a screen for each. */

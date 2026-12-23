@@ -1,6 +1,7 @@
-import { AppShell, Button, ConfirmDialog, ThemePicker } from "koi-ui";
-import { createContext, useContext, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { useAgentServerSection } from "./agent-server-section.js";
+import { AppShell, Button, Chat, ConfirmDialog, Drawer, ThemePicker } from "koi-ui";
+import { createContext, useContext, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useAgentServerSection, useChatSession } from "./agent-server-section.js";
+import type { ChatSession } from "../core/chat.js";
 import type { ApprovalChoice, ApprovalQueue } from "../core/approvals.js";
 
 /** What the shell's standard settings need from the app around it. */
@@ -55,6 +56,25 @@ function ApprovalDialog({ queue }: { queue: ApprovalQueue }) {
       onConfirm={(choice) => queue.answer(request.id, true, choice)}
       onReject={() => queue.answer(request.id, false)}
     />
+  );
+}
+
+/** The chat panel: Claude Code answering with the app's tools, one message at a time. */
+function ChatPanel({ session, open, onClose }: { session: ChatSession; open: boolean; onClose: () => void }) {
+  const state = useSyncExternalStore(
+    (listener) => session.subscribe(listener),
+    () => session.getSnapshot(),
+  );
+  return (
+    <Drawer open={open} title="Chat" onClose={onClose}>
+      <Chat
+        messages={state.messages}
+        busy={state.busy}
+        onSend={(text) => void session.send(text)}
+        onNewChat={() => void session.newChat()}
+        empty="Ask about your data, or ask for a change. Changes need your approval."
+      />
+    </Drawer>
   );
 }
 
@@ -115,14 +135,28 @@ function SettingsGroups({ context, own }: { context: ShellContextValue; own: Rea
 export function KoiShell({ nav, settings, phoneNav, children }: KoiShellProps) {
   const context = useContext(ShellContext);
   if (!context) throw new Error("KoiShell must be used inside <KoiApp> from koi-core/app");
+  const chat = useChatSession();
+  const [chatOpen, setChatOpen] = useState(false);
+  const openChat = () => {
+    setChatOpen(true);
+    void chat?.prepare(); // switches the agent server on if it is off
+  };
   return (
     <AppShell
+      sidebarActions={
+        chat && (
+          <button onClick={openChat}>
+            <span aria-hidden="true">✦</span> Chat
+          </button>
+        )
+      }
       name={context.appName}
       nav={nav}
       phoneNav={phoneNav}
       settings={<SettingsGroups context={context} own={settings} />}
     >
       {children}
+      {chat && <ChatPanel session={chat} open={chatOpen} onClose={() => setChatOpen(false)} />}
       {context.approvals && <ApprovalDialog queue={context.approvals} />}
     </AppShell>
   );

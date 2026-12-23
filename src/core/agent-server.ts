@@ -94,6 +94,20 @@ export class AgentServer {
     return this.queue(() => this.halt());
   }
 
+  /**
+   * Gives the address of the running server, switching it on first if it is off (the in-app chat needs
+   * it). `switchedOn` says whether this call had to switch it on.
+   */
+  async ensureRunning(): Promise<{ port: number; token: string; switchedOn: boolean }> {
+    const switchedOn = this.state.status !== "running";
+    if (switchedOn) await this.enable();
+    const state = this.state;
+    if (state.status !== "running") {
+      throw new Error(state.status === "error" ? state.message : "The agent server is not running");
+    }
+    return { port: state.port, token: state.token, switchedOn };
+  }
+
   getSnapshot(): AgentServerState {
     return this.state;
   }

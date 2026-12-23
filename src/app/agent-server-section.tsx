@@ -1,47 +1,63 @@
 import { Button, Checkbox, CopyField } from "koi-ui";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { AgentServer, agentServerSettings } from "../core/agent-server.js";
+import { ChatSession, chatSettings } from "../core/chat.js";
 import type { ApprovalQueue } from "../core/approvals.js";
 import { SingleValue } from "../core/single-value.js";
 import type { ToolBox } from "../core/tools.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 
-const AgentServerContext = createContext<{ server: AgentServer; approvals?: ApprovalQueue } | undefined>(undefined);
+const AgentServerContext = createContext<{ server: AgentServer; approvals?: ApprovalQueue; chat?: ChatSession } | undefined>(undefined);
 
 /**
  * Runs the agent server for an app that offers tools, on platforms that have one. Put it inside the
  * app's data (it needs the tools). It starts the server if this device has it switched on, and stops
  * it when the app closes. The settings popup then shows its section.
  */
-export function AgentServerProvider({ platform, tools, approvals, children }: { platform: VaultPlatform; tools: ToolBox; approvals?: ApprovalQueue; children: ReactNode }) {
-  const [server, setServer] = useState<AgentServer>();
+export function AgentServerProvider({ platform, tools, approvals, appName, chat: withChat, children }: { platform: VaultPlatform; tools: ToolBox; approvals?: ApprovalQueue; appName: string; chat: boolean; children: ReactNode }) {
+  const [running, setRunning] = useState<{ server: AgentServer; chat?: ChatSession }>();
 
   useEffect(() => {
     const api = platform.agentServer;
     if (!api) return;
     let current = true;
     let created: AgentServer | undefined;
+    let chat: ChatSession | undefined;
     (async () => {
-      const settings = await SingleValue.open(await platform.configFileSystem(), agentServerSettings, "ai.json");
+      const files = await platform.configFileSystem();
+      const settings = await SingleValue.open(files, agentServerSettings, "ai.json");
       if (!current) return;
       created = new AgentServer(api, tools, settings);
-      setServer(created);
+      if (withChat && platform.chat) {
+        const saved = await SingleValue.open(files, chatSettings, "chat.json");
+        if (!current) return;
+        chat = new ChatSession(platform.chat, saved, created, `You work inside the app "${appName}", for its user. Use the app's tools to read or change their data, and keep answers short.`);
+        await chat.start();
+        if (!current) return chat.dispose();
+      }
+      setRunning({ server: created, chat });
       await created.start();
     })().catch(() => {}); // settings that can't be read leave the server off
     return () => {
       current = false;
+      chat?.dispose();
       void created?.shutdown();
-      setServer(undefined);
+      setRunning(undefined);
     };
-  }, [platform, tools]);
+  }, [platform, tools, appName, withChat]);
 
-  if (!server) return <>{children}</>;
-  return <AgentServerContext.Provider value={{ server, approvals }}>{children}</AgentServerContext.Provider>;
+  if (!running) return <>{children}</>;
+  return <AgentServerContext.Provider value={{ ...running, approvals }}>{children}</AgentServerContext.Provider>;
 }
 
 const groupStyle: CSSProperties = { display: "grid", gap: "var(--space-3)" };
 const groupTitleStyle: CSSProperties = { fontSize: "var(--font-m)", margin: "0 0 var(--space-1)" };
 const errorStyle: CSSProperties = { color: "var(--danger)" };
+
+/** The in-app chat, or undefined where there is none (a phone, an app without tools, `chat: false`). */
+export function useChatSession(): ChatSession | undefined {
+  return useContext(AgentServerContext)?.chat;
+}
 
 /** The settings group for agents, or nothing where there is no server. */
 export function useAgentServerSection(appName: string): ReactNode {
@@ -68,7 +84,7 @@ function AgentServerSection({ appName, server, approvals }: { appName: string; s
       <h3 style={groupTitleStyle}>AI</h3>
       <Checkbox
         label="Let AI agents use this app's tools"
-        hint="Only on this device, only while the app is open. Changes ask for your approval."
+        hint="Only on this device, only while the app is open. Changes ask for your approval. The in-app chat switches this on for itself."
         checked={on}
         onChange={(event) => void (event.target.checked ? server.enable() : server.disable())}
       />
