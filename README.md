@@ -55,6 +55,21 @@ const { records: notes, create, update, remove } = useCollection("notes");
 
 On every `dev`, `build` or `android ...` run, koi-core makes the rest in a git-ignored `.koi/` folder: the Tauri project (plugins, permissions, icons), the page and the entry, and it runs Vite with its own settings. So updates reach every app with `npm update`. If an app needs to change those files by hand, `npx koi-core eject` writes them into the app for good. See `examples/notes/` for a small complete app.
 
+## Ordered lists
+
+Items that have a place in a list (cards in a column, rows of a playlist) keep their place in a field of their own instead of the parent holding a list of ids: a `position` key (short text) next to the parent's id. Moving an item changes only that item, so devices that move different items never get in each other's way, and nothing needs repairing.
+
+```tsx
+cards: records(z.object({ title: z.string(), columnId: z.string(), position: z.string() })),
+
+const inColumn = sortByPosition(cards.filter((card) => card.columnId === column.id));
+// dropped at `index` among the column's other cards:
+const others = inColumn.filter((card) => card.id !== movedId);
+await update(movedId, { columnId: column.id, position: positionAt(others, index) });
+```
+
+`positionBetween(before, after)` makes a key between two others, `positionsFor(count)` makes keys for starting data, and `sortByPosition` orders by key and then by id, so every device shows the same order.
+
 ## Documents
 
 Notes, articles or anything that is mostly text can be Markdown documents instead of records. Each is one file, `<app>/<name>/<id>.md`, that any editor can open: the fields are a YAML header between `---` lines and the text under it is the body.

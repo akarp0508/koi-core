@@ -21,3 +21,4 @@ export * from "./chat.js";
 export * from "./document-collection.js";
 export * from "./document-file.js";
 export * from "./live-documents.js";
+export * from "./position.js";
