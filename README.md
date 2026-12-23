@@ -53,6 +53,8 @@ export const { start, KoiShell, useCollection, useSingle } = createKoiApp({
 const { records: notes, create, update, remove } = useCollection("notes");
 ```
 
+Starting data goes in `records(schema, { seed: { todo: { title: "To do" } } })`: records with fixed ids, created once per vault. Two devices that start before syncing don't double them, and one the user deletes stays deleted.
+
 On every `dev`, `build` or `android ...` run, koi-core makes the rest in a git-ignored `.koi/` folder: the Tauri project (plugins, permissions, icons), the page and the entry, and it runs Vite with its own settings. So updates reach every app with `npm update`. If an app needs to change those files by hand, `npx koi-core eject` writes them into the app for good. See `examples/notes/` for a small complete app.
 
 ## Ordered lists

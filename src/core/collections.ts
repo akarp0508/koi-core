@@ -11,6 +11,8 @@ export interface RecordsDefinition<T extends object> {
   schema: z.ZodType<T>;
   /** How many device files are read at the same time when loading. */
   readAtOnce?: number;
+  /** Starting records by fixed id, created at start for any this vault has never had (see `records`). */
+  seed?: Record<string, T>;
 }
 
 /** Exactly one value, stored per device like a collection with one record, in `<app>/<name>/devices/`. */
@@ -27,12 +29,19 @@ export interface DocumentsDefinition<T extends object> {
 
 export type CollectionDefinition = RecordsDefinition<any> | SingleDefinition<any> | DocumentsDefinition<any>;
 
-/** Declares a list of records, e.g. `cards: records(z.object({ title: z.string() }))`. */
+/**
+ * Declares a list of records, e.g. `cards: records(z.object({ title: z.string() }))`.
+ *
+ * `seed` gives starting records by fixed id, e.g. `{ todo: { title: "To do" }, doing: { title: "Doing" } }`.
+ * At every start the ones this vault has never had are created, so a later version of the app can add more.
+ * Two devices that start before they have synced write the same records, which merge instead of doubling,
+ * and a seed the user deleted stays deleted (it is older than any real change, so it never wins).
+ */
 export function records<T extends object>(
   schema: z.ZodType<T>,
-  options: { readAtOnce?: number } = {},
+  options: { readAtOnce?: number; seed?: Record<string, T> } = {},
 ): RecordsDefinition<T> {
-  return { kind: "records", schema, readAtOnce: options.readAtOnce };
+  return { kind: "records", schema, readAtOnce: options.readAtOnce, seed: options.seed };
 }
 
 /** Declares exactly one value, e.g. `board: single(z.object({ name: z.string().default("My board") }))`. */

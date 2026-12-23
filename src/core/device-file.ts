@@ -101,7 +101,7 @@ export function mergeEntries(target: RecordEntries, incoming: RecordEntries): { 
     for (const [name, field] of Object.entries(theirs.fields)) {
       see(field.at);
       const current = ours.fields[name];
-      if (!current || field.at > current.at) {
+      if (!current || wins(field, current)) {
         ours.fields[name] = { ...field };
         changed = true;
       }
@@ -115,6 +115,15 @@ export function mergeEntries(target: RecordEntries, incoming: RecordEntries): { 
     }
   }
   return { changed, newest };
+}
+
+/**
+ * Whether `theirs` beats `ours`: the newer stamp, and on equal stamps (seed data, which every device
+ * writes with the same stamp) the value that sorts first as JSON text, so all devices pick the same one.
+ */
+function wins(theirs: FieldEntry, ours: FieldEntry): boolean {
+  if (theirs.at !== ours.at) return theirs.at > ours.at;
+  return JSON.stringify(theirs.value) < JSON.stringify(ours.value);
 }
 
 function copyEntry(entry: RecordEntry): RecordEntry {
