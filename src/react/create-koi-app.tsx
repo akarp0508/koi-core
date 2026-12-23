@@ -12,6 +12,7 @@ import type { Vault } from "../core/vault.js";
 import { useDocuments as useLiveDocuments } from "./use-documents.js";
 import { useRecords } from "./use-records.js";
 import { useSingle as useLiveSingle } from "./use-single.js";
+import { APP_INTERNALS, type AppInternals, type LiveData } from "./app-internals.js";
 
 interface KoiAppProps {
   vault: Vault;
@@ -23,14 +24,6 @@ interface KoiAppProps {
   children: ReactNode;
 }
 
-// `any` is deliberate: which record type belongs to which name is only known per declaration.
-/* eslint-disable @typescript-eslint/no-explicit-any */
-interface LiveData {
-  records: Map<string, LiveRecords<any>>;
-  singles: Map<string, LiveSingle<any>>;
-  documents: Map<string, LiveDocuments<any>>;
-  tools: ToolBox;
-}
 
 /**
  * Declares an app's data and gives back what the app needs: the `KoiApp` wrapper and typed hooks.
@@ -139,5 +132,6 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return useCallback((input) => tools.run(name, input), [tools, name]);
   }
 
-  return { KoiApp, useCollection, useSingle, useDocuments, useToolBox, useAction };
+  const internals: AppInternals<C, T> = { config, build, DataContext };
+  return { KoiApp, useCollection, useSingle, useDocuments, useToolBox, useAction, [APP_INTERNALS]: internals };
 }

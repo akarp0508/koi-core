@@ -20,6 +20,10 @@
       "types": "./dist/app/index.d.ts",
       "default": "./dist/app/index.js"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
     "./vite": {
       "types": "./dist/vite/index.d.ts",
       "default": "./dist/vite/index.js"

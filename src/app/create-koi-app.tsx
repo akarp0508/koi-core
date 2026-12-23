@@ -5,6 +5,7 @@ import type { CollectionDefinition } from "../core/collections.js";
 import type { ApprovalQueue } from "../core/approvals.js";
 import type { ToolsConfig } from "../core/tools.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
+import { APP_INTERNALS } from "../react/app-internals.js";
 import { createKoiApp as createBareKoiApp } from "../react/create-koi-app.js";
 import { useVaultSetup } from "../react/use-vault-setup.js";
 import { AgentServerProvider } from "./agent-server-section.js";
@@ -114,5 +115,5 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     );
   }
 
-  return { ...bare, KoiApp, KoiShell, start };
+  return { ...bare, KoiApp, KoiShell, start, [APP_INTERNALS]: { ...bare[APP_INTERNALS], appName } };
 }
