@@ -15,6 +15,7 @@ import { KoiShell } from "./koi-shell.js";
 import { ShellContext, type ShellContextValue } from "./koi-shell.js";
 import { SETTINGS_KEY, type KoiAppSettings } from "./settings.js";
 import { StartupScreen } from "./startup-screen.js";
+import { ErrorCatcher, ErrorScreen } from "./error-screen.js";
 import { useApprovalQueue } from "./use-approval-queue.js";
 import { useSharedThemes } from "./use-shared-themes.js";
 
@@ -64,9 +65,12 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     const shared = useThemeFiles(useSharedThemes(state.step === "ready" ? state.vault : undefined));
     const { theme, setTheme, themes } = useTheme(shared.names, shared.bases);
     const approvals = useApprovalQueue(platform);
+    // A new number loads the data from scratch (the error screen's Try again).
+    const [attempt, setAttempt] = useState(0);
     if (state.step !== "ready") {
       return <StartupScreen appName={appName} state={state} actions={{ choose, tryAgain, confirmSetup, setUpAgain, cancel }} />;
     }
+    const vault = state.vault;
     const shell: ShellContextValue = {
       appName,
       theme: { theme, themes, setTheme },
@@ -77,7 +81,31 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     };
     return (
       <ShellContext.Provider value={shell}>
-        <bare.KoiApp vault={state.vault} deviceId={state.deviceId} fallback={fallback} approvals={approvals}>{config.tools ? <Agents platform={platform} approvals={approvals}>{children}</Agents> : children}</bare.KoiApp>
+        <ErrorCatcher
+          key={attempt}
+          fallback={(error) => (
+            <ErrorScreen
+              appName={appName}
+              folder={state.folder}
+              error={error}
+              actions={{
+                tryAgain: () => setAttempt((count) => count + 1),
+                restart: () => location.reload(),
+                chooseFolder: () => void changeFolder(),
+                startBlank: async () => {
+                  const aside = await vault.freeAsideName(config.name);
+                  await vault.moveApp(config.name, aside);
+                  setAttempt((count) => count + 1);
+                  return aside;
+                },
+              }}
+            />
+          )}
+        >
+          <bare.KoiApp vault={vault} deviceId={state.deviceId} fallback={fallback} approvals={approvals}>
+            {config.tools ? <Agents platform={platform} approvals={approvals}>{children}</Agents> : children}
+          </bare.KoiApp>
+        </ErrorCatcher>
       </ShellContext.Provider>
     );
   }

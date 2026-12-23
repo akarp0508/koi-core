@@ -18,6 +18,14 @@ import { useSeriesNameList, useSeriesPoints } from "./use-series.js";
 import { useSingle as useLiveSingle } from "./use-single.js";
 import { APP_INTERNALS, type AppInternals, type LiveData } from "./app-internals.js";
 
+/** Thrown (during render) by `KoiApp` when the vault's data could not be loaded; `cause` is what went wrong. */
+export class DataLoadError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "DataLoadError";
+  }
+}
+
 interface KoiAppProps {
   vault: Vault;
   /** Names this device's files in the vault (from the start-up flow). */
@@ -75,7 +83,8 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   /**
    * Loads every collection and single of the app from the vault and keeps them up to date.
    * Shows `fallback` (nothing by default) until everything has loaded, so screens only see real data.
-   * If loading fails, the error is thrown during render: wrap the app in an error boundary.
+   * If loading fails, a `DataLoadError` is thrown during render: wrap the app in an error boundary
+   * (`koi-core/app` has one, with a screen for it).
    */
   function KoiApp({ vault, deviceId, fallback = null, approvals, children }: KoiAppProps) {
     const queue = useMemo(() => approvals ?? new ApprovalQueue(), [approvals]);
@@ -87,7 +96,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
       const built = build(vault, deviceId, queue);
       Promise.all(startable(built).map((live) => live.start())).then(
         () => current && setData(built),
-        (failure) => current && setError(failure ?? new Error("Loading the vault failed")),
+        (failure) => current && setError(new DataLoadError(failure ?? new Error("Loading the vault failed"))),
       );
       return () => {
         current = false;
