@@ -24,3 +24,4 @@ export * from "./live-documents.js";
 export * from "./position.js";
 export * from "./migrations.js";
 export * from "./undo-log.js";
+export * from "./shared-themes.js";
