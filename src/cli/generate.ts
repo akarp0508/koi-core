@@ -14,6 +14,7 @@ export interface AppSettings {
   ai: boolean;
   /** Whether it also gets the in-app chat (only with `ai`). */
   chat: boolean;
+  network: boolean;
 }
 
 /**
@@ -41,6 +42,7 @@ export function completeSettings(settings: KoiAppSettings | undefined): AppSetti
     window: { width: settings.window?.width ?? 1100, height: settings.window?.height ?? 720 },
     ai: settings.ai ?? false,
     chat: (settings.ai ?? false) && settings.chat !== false,
+    network: settings.network ?? false,
   };
 }
 
@@ -80,6 +82,7 @@ export function generateFiles(settings: AppSettings, layout: Layout, templateDir
       else files.set(`${tauri}/${file}`, text);
     }
   }
+  if (settings.network) addNetwork(files, tauri);
   files.set(`${tauri}/tauri.conf.json`, JSON.stringify(tauriConfig(settings, layout, cli, appDir), null, 2) + "\n");
   files.set(`${tauri}/.gitignore`, "/target/\n/gen/schemas\n");
 
@@ -95,6 +98,25 @@ export function generateFiles(settings: AppSettings, layout: Layout, templateDir
     files.set("vite.config.ts", `import { koiVite } from "koi-core/vite";\n\nexport default koiVite();\n`);
   }
   return files;
+}
+
+/**
+ * For `network: true`: Tauri's http plugin (requests made by Rust, so the browser's CORS rule doesn't apply),
+ * registered in lib.rs and allowed to reach any http and https site on desktop and Android.
+ */
+function addNetwork(files: FileSet, tauri: string): void {
+  files.set(`${tauri}/Cargo.toml`, files.get(`${tauri}/Cargo.toml`)!.replace('tauri-plugin-os = "2"\n', 'tauri-plugin-os = "2"\ntauri-plugin-http = "2"\n'));
+  const lib = files.get(`${tauri}/src/lib.rs`)!;
+  const run = "\n    builder\n        .run(";
+  if (!lib.includes(run)) throw new Error("koi-core: can't find where to add the http plugin in lib.rs");
+  files.set(`${tauri}/src/lib.rs`, lib.replace(run, "\n    // network: true in createKoiApp: the app's fetch goes through this.\n    let builder = builder.plugin(tauri_plugin_http::init());\n" + run));
+  for (const name of ["desktop", "android"]) {
+    const path = `${tauri}/capabilities/${name}.json`;
+    const capability = JSON.parse(files.get(path)!) as { description: string; permissions: unknown[] };
+    capability.description += " Reading websites (network: true).";
+    capability.permissions.push({ identifier: "http:default", allow: [{ url: "http://*" }, { url: "https://*" }] });
+    files.set(path, JSON.stringify(capability, null, 2) + "\n");
+  }
 }
 
 function tauriConfig(settings: AppSettings, layout: Layout, cli: string, appDir: string) {

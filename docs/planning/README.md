@@ -164,6 +164,7 @@ Only what the user has agreed. Built up step by step.
 - **Why:** an app's screens run in a web page, and the browser's CORS rule blocks reading most other sites from it (e.g. share prices from bankier). Requests made by the Rust side aren't under that rule.
 - **Opt in:** `createKoiApp({ ..., network: true })`. The generated Tauri project then gets Tauri's http plugin (desktop and Android), allowed to reach any http and https site; apps without it get no plugin and no permission.
 - **Use:** the app object gives `fetch`, with the same shape as the web's `fetch` (`const { fetch } = app`). In Tauri it goes through the plugin; outside Tauri (tests, a plain browser) it is the normal `fetch`, so tests mock `globalThis.fetch`. Without `network: true` it fails at once with a message saying so.
+- **Checked on desktop and on a phone (Android 16)** with the notes example: the app's `fetch` read a bankier quote page (200, with the price), while a plain `fetch` to the same address was blocked.
 
 ## AI
 

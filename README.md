@@ -117,6 +117,19 @@ A series is read only when a screen or tool first asks for it (`loading` until t
 
 For agents a series collection gets `<name>_series` and `<name>_points` (at most 500 points per call), plus `<name>_add` and `<name>_remove` with `"write"`, which can be undone like other changes.
 
+## Reading websites
+
+An app's screens run in a web page, so the browser's CORS rule blocks reading most other sites with a plain `fetch`. `network: true` in `createKoiApp` adds Tauri's http plugin (desktop and Android, any http or https site), and the app's own `fetch`, with the same shape as the web's, goes through it:
+
+```tsx
+export const app = createKoiApp({ name: "prices", network: true, collections });
+export const { fetch } = app;
+
+const page = await (await fetch("https://www.example.com/quote?symbol=ABC")).text();
+```
+
+Outside Tauri (tests, a plain browser) it is the normal `fetch`, so tests mock `globalThis.fetch`. Without `network: true` it fails with a message saying so.
+
 ## AI agents and the chat (desktop only)
 
 Passing `tools` to `createKoiApp` offers the app's data to AI agents; without it there is no AI at all (no server, no settings section, nothing extra in the generated Tauri project). The user switches it on in the settings popup. Then any MCP client, such as Claude Code, can connect to a server on `localhost` that is protected by a token, and the in-app chat (a `✦ Chat` button in the sidebar, which runs the user's own Claude Code on the app's tools) is available.
