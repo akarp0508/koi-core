@@ -1,4 +1,4 @@
-import { useTheme } from "koi-ui";
+import { useTheme, useThemeFiles } from "koi-ui";
 import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { CollectionDefinition, RecordNames, SingleNames, ValueOf } from "../core/collections.js";
@@ -16,6 +16,7 @@ import { ShellContext, type ShellContextValue } from "./koi-shell.js";
 import { SETTINGS_KEY, type KoiAppSettings } from "./settings.js";
 import { StartupScreen } from "./startup-screen.js";
 import { useApprovalQueue } from "./use-approval-queue.js";
+import { useSharedThemes } from "./use-shared-themes.js";
 
 export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> extends KoiAppSettings {
   collections: C;
@@ -59,7 +60,9 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {
     const { choose, tryAgain, confirmSetup, setUpAgain, cancel, changeFolder, ...state } = useVaultSetup(platform);
     // The theme is applied here, so the start-up screens have it too; KoiShell offers the picker.
-    const { theme, setTheme, themes } = useTheme();
+    // Themes from the vault's shared area: extra ones for the picker, and overrides of built-in ones.
+    const shared = useThemeFiles(useSharedThemes(state.step === "ready" ? state.vault : undefined));
+    const { theme, setTheme, themes } = useTheme(shared.names, shared.bases);
     const approvals = useApprovalQueue(platform);
     if (state.step !== "ready") {
       return <StartupScreen appName={appName} state={state} actions={{ choose, tryAgain, confirmSetup, setUpAgain, cancel }} />;

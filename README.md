@@ -122,6 +122,16 @@ createKoiApp({
 - **Screens can run the same tools:** `const finish = useAction("tasks_finish")` runs an app's own tool from its screen with no approval, so a screen and an agent do exactly the same thing.
 - **Privacy:** the data a tool returns goes to the model. The chat and agents see only what the tools return.
 
+## Themes
+
+Every app has light, dark, system and koi-ui's own themes. More come from the vault, for all apps at once: one JSON file per theme in `.koi-core/shared/themes/`, e.g. `forest.json`:
+
+```json
+{ "name": "forest", "base": "dark", "tokens": { "--bg": "#0f1a14", "--accent": "#5fd38d" } }
+```
+
+A new name adds a theme to the picker; the name of an existing one (`dark`, `ocean`, ...) overrides its colours. `base` (light or dark) gives the colours the file leaves out. Only colour tokens with valid colours are used. Edits show up in running apps within a few seconds. Which theme is chosen stays per device and per app.
+
 ## Record forms
 
 `RecordModal` adds or edits a record with boxes made from the collection's schema (text, number, true/false, `z.enum` choices). Labels come from the field names; exceptions are given where it's used:
