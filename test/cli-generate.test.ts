@@ -12,6 +12,7 @@ describe("completeSettings", () => {
       id: "dev.koi.mytasks",
       window: { width: 1100, height: 720 },
       ai: false,
+      chat: false,
     });
   });
 
@@ -54,6 +55,21 @@ describe("generateFiles", () => {
     expect(cargo).toContain("rmcp");
     expect(cargo).toContain('name = "my-tasks"');
     expect(files.has(".koi/src-tauri/Cargo.add.toml")).toBe(false);
+  });
+
+  test("an app with tools also gets the chat, unless it says chat: false", () => {
+    const withChat = generateFiles(completeSettings({ name: "my-tasks", ai: true }), "generated", templateDir, "/cli.mjs", "/a");
+    expect(withChat.has(".koi/src-tauri/src/chat.rs")).toBe(true);
+    const lib = withChat.get(".koi/src-tauri/src/lib.rs")!;
+    expect(lib).toContain("mod chat;");
+    expect(lib).toContain("chat::chat_send, chat::chat_cancel");
+    expect(lib).not.toContain("__CHAT");
+
+    const without = generateFiles(completeSettings({ name: "my-tasks", ai: true, chat: false }), "generated", templateDir, "/cli.mjs", "/a");
+    expect(without.has(".koi/src-tauri/src/chat.rs")).toBe(false);
+    expect(without.get(".koi/src-tauri/src/lib.rs")).not.toContain("chat");
+    expect(without.get(".koi/src-tauri/src/lib.rs")).toContain("mcp::mcp_result]");
+    expect(without.get(".koi/src-tauri/src/lib.rs")).not.toContain("__CHAT");
   });
 
   test("the ejected layout is the usual Tauri layout in the app", () => {

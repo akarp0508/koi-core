@@ -12,6 +12,8 @@ export interface AppSettings {
   window: { width: number; height: number };
   /** Whether the Tauri project gets the agent server. */
   ai: boolean;
+  /** Whether it also gets the in-app chat (only with `ai`). */
+  chat: boolean;
 }
 
 /**
@@ -38,6 +40,7 @@ export function completeSettings(settings: KoiAppSettings | undefined): AppSetti
     id: settings.id ?? `dev.koi.${settings.name.replaceAll("-", "")}`,
     window: { width: settings.window?.width ?? 1100, height: settings.window?.height ?? 720 },
     ai: settings.ai ?? false,
+    chat: (settings.ai ?? false) && settings.chat !== false,
   };
 }
 
@@ -68,7 +71,11 @@ export function generateFiles(settings: AppSettings, layout: Layout, templateDir
   if (settings.ai) {
     const aiDir = join(templateDir, "..", "tauri-ai");
     for (const file of listFiles(aiDir)) {
-      const text = readFileSync(join(aiDir, file), "utf8");
+      if (file === "src/chat.rs" && !settings.chat) continue;
+      const text = readFileSync(join(aiDir, file), "utf8")
+        .replaceAll("__CHAT_MOD__", settings.chat ? "#[cfg(desktop)]\nmod chat;\n" : "")
+        .replaceAll("__CHAT_MANAGE__", settings.chat ? "\n        .manage(std::sync::Arc::new(chat::Chats::default()))" : "")
+        .replaceAll("__CHAT_COMMANDS__", settings.chat ? ", chat::chat_send, chat::chat_cancel" : "");
       if (file === "Cargo.add.toml") files.set(`${tauri}/Cargo.toml`, files.get(`${tauri}/Cargo.toml`)! + text);
       else files.set(`${tauri}/${file}`, text);
     }

@@ -19,6 +19,8 @@ export interface KoiAppConfig<C> extends KoiAppSettings {
   collections: C;
   /** Tools for agents: switch generated ones off (`false`) or add the app's own. See `ToolsConfig`. */
   tools?: ToolsConfig<C>;
+  /** `false` leaves out the in-app chat (the agent server stays). Only matters for apps that pass `tools`. */
+  chat?: false;
 }
 
 
@@ -37,7 +39,7 @@ export interface KoiAppConfig<C> extends KoiAppSettings {
  */
 export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: KoiAppConfig<C>) {
   const bare = createBareKoiApp(config);
-  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window, ai: config.tools !== undefined };
+  const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window, ai: config.tools !== undefined, chat: config.chat };
   (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;
   const appName = config.title ?? config.name;
 

@@ -10,6 +10,8 @@ export interface KoiAppSettings {
   window?: { width?: number; height?: number };
   /** True when the app offers tools to agents (it passed `tools`): its Tauri project then gets the agent server. */
   ai?: boolean;
+  /** True (the default when `ai` is true) for the in-app chat; false leaves out its Rust code and its button. */
+  chat?: boolean;
 }
 
 /** Where createKoiApp leaves its settings, so the koi-core command can read them after loading data.ts. */
