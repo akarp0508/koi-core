@@ -129,6 +129,17 @@ Agreed (the details of the generated tools, such as partial updates and paging, 
   6. **The in-app chat:** koi-ui `Drawer` and `Chat`, then the code that starts Claude Code and streams its reply.
   7. **Tidy-up:** the generated-tool details left open above, docs, and a note in koi-core's README.
 
+### Spike results (piece 1, done)
+
+A throwaway app (outside the repo) with an `rmcp` 3.17 HTTP server on `localhost` in its Tauri part, tools registered by the page at start, and calls passed to the page as events:
+
+- Works: the tool list written at run time from TypeScript (`rmcp`'s `ServerHandler` lets the app answer `list_tools` and `call_tool` itself, so its compile-time macros are not needed), a call reaching the page and returning its data in a few milliseconds, and writes through a tool.
+- The page still answers while the window is minimized (`visibility: hidden`), also after 20+ seconds.
+- A request without the right token is refused (401).
+- Claude Code (`claude -p` with `--mcp-config`, `--strict-mcp-config` and `--tools ""`) connected, listed the tools, called one and got the page's data. With these flags its tool list was only the app's tools.
+- Not tested: a call waiting minutes for an approval (Claude Code may give up before the server's own wait), a hidden (not minimized) window, Windows and Linux, and the size and build-time cost of `rmcp`, `axum` and `tokio` (which is why the server stays behind an option).
+- `rmcp`'s API changes fast (`ServerInfo` is already deprecated for `ServerConfig`), so pin its version.
+
 ## Open
 
 - Whether polling every few seconds is fast enough and cheap enough (battery on Android, and a collection of thousands of files on either platform). Measured so far: desktop 0.6 s per listing of 3000 files, Android 0.4 s per listing of 300 files. With one file per device, a poll now lists only a few files per collection, so this mostly matters for the series store.
