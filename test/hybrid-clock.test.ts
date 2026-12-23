@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { HybridClock, cleanDeviceName, makeDeviceId, readStamp } from "../src/index";
+import { HybridClock, cleanDeviceName, makeDeviceId, readStamp } from "../src/internals";
 
 describe("HybridClock", () => {
   test("stamps grow with the time, and sort as plain strings", () => {

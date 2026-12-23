@@ -2,11 +2,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, LiveRecords, LiveSingle, RecordCollection, useSingle } from "../src/index";
+import { InMemoryFileSystem, LiveRecords, LiveSingle, RecordCollection, useLiveSingle } from "../src/internals";
 
 const schema = z.object({ name: z.string().default("My board") });
 
-describe("useSingle", () => {
+describe("useLiveSingle", () => {
   let time: number;
   let fs: InMemoryFileSystem;
   let live: LiveSingle<z.infer<typeof schema>>;
@@ -25,12 +25,12 @@ describe("useSingle", () => {
   });
 
   test("gives the value, and the defaults when nothing is saved", () => {
-    const { result } = renderHook(() => useSingle(live));
+    const { result } = renderHook(() => useLiveSingle(live));
     expect(result.current.value).toEqual({ name: "My board" });
   });
 
   test("re-renders when another device changes it", async () => {
-    const { result } = renderHook(() => useSingle(live));
+    const { result } = renderHook(() => useLiveSingle(live));
     time += 1000;
     await phone.update({ name: "From sync" });
     await act(() => live.refresh());
@@ -38,7 +38,7 @@ describe("useSingle", () => {
   });
 
   test("update changes what the component sees", async () => {
-    const { result } = renderHook(() => useSingle(live));
+    const { result } = renderHook(() => useLiveSingle(live));
     await act(() => result.current.update({ name: "Renamed" }));
     expect(result.current.value.name).toBe("Renamed");
   });
@@ -47,7 +47,7 @@ describe("useSingle", () => {
     let renders = 0;
     renderHook(() => {
       renders++;
-      return useSingle(live);
+      return useLiveSingle(live);
     });
     const before = renders;
     await act(() => live.refresh());

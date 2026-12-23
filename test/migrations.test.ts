@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { createKoiApp } from "../src/react/create-koi-app";
-import { HybridClock, InMemoryFileSystem, RecordCollection, records, single, type Migrations } from "../src/index";
+import { createBareKoiApp } from "../src/react/create-koi-app";
+import { HybridClock, InMemoryFileSystem, RecordCollection, records, single, type Migrations } from "../src/internals";
 import { testApp } from "../src/testing/index";
 
 // Version 1 stored { title }; version 2 calls it { name } and adds { color }; version 3 adds { pinned }.
@@ -147,8 +147,8 @@ describe("migrations", () => {
     expect(single(v2Schema, { version: 2, migrate: { 2: toV2 } }).migrations?.version).toBe(2);
   });
 
-  test("createKoiApp passes a collection's version on", async () => {
-    const app = createKoiApp({ name: "tagger", collections: { tags: records(v2Schema, { version: 2, migrate: { 2: toV2 } }) } });
+  test("createBareKoiApp passes a collection's version on", async () => {
+    const app = createBareKoiApp({ name: "tagger", collections: { tags: records(v2Schema, { version: 2, migrate: { 2: toV2 } }) } });
     const t = await testApp(app);
     await t.records("tags").create({ name: "Work", done: false, color: "red" });
     expect(JSON.parse(await t.files.readText("tagger/tags/devices/test-device.json")).version).toBe(2);

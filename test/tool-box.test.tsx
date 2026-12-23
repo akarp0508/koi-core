@@ -3,10 +3,10 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { createKoiApp as createShellApp } from "../src/app/index";
 import { z } from "zod";
-import { ApprovalQueue, InMemoryFileSystem, Vault, createKoiApp, records, setUpVault, toolFor, type ToolBox } from "../src/index";
+import { ApprovalQueue, InMemoryFileSystem, Vault, createBareKoiApp, records, setUpVault, toolFor, type ToolBox } from "../src/internals";
 
 const cardSchema = z.object({ title: z.string() });
-const { KoiApp, useToolBox } = createKoiApp({
+const { KoiApp, useToolBox } = createBareKoiApp({
   name: "koiban",
   collections: { cards: records(cardSchema) },
   tools: {
@@ -46,7 +46,7 @@ test("the app's tools are available inside KoiApp once the data is loaded, and a
   expect(await box!.call("count_cards", {})).toEqual({ ok: true, text: "1" });
 });
 
-const { KoiApp: ActionApp, useAction, useToolBox: useActionToolBox } = createKoiApp({
+const { KoiApp: ActionApp, useAction, useToolBox: useActionToolBox } = createBareKoiApp({
   name: "actions",
   collections: { cards: records(cardSchema) },
   tools: {
@@ -122,7 +122,7 @@ const ownTools = {
     },
   }),
 };
-const { KoiApp: ToolForApp, useAction: useToolForAction, useCollection: useToolForCollection } = createKoiApp({ name: "toolfor", collections: toolCollections, tools: ownTools });
+const { KoiApp: ToolForApp, useAction: useToolForAction, useCollection: useToolForCollection } = createBareKoiApp({ name: "toolfor", collections: toolCollections, tools: ownTools });
 
 test("toolFor: a tool from its own file has typed collections, and useAction gives its result type", async () => {
   const fs = new InMemoryFileSystem();
@@ -152,7 +152,7 @@ test("toolFor: a tool from its own file has typed collections, and useAction giv
   expect(titles).toEqual(["New"]);
 });
 
-// The koi-core/app createKoiApp (with the shell) must keep the tool names and types too.
+// The koi-core/app createBareKoiApp (with the shell) must keep the tool names and types too.
 const shellApp = createShellApp({ name: "toolfor-shell", collections: toolCollections, tools: ownTools });
 type ShellAction = Parameters<typeof shellApp.useAction>[0];
 const shellActionNames: ShellAction[] = ["add_card", "rename_card"];

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { formFields, labelFromName, startingValues } from "../src/app/record-fields";
 import { createKoiApp } from "../src/app/index";
-import { records, single } from "../src/index";
+import { records, single } from "../src/internals";
 import { testApp, type TestApp } from "../src/testing/index";
 
 const cardSchema = z.object({

@@ -8,6 +8,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./internals": {
+      "types": "./dist/internals.d.ts",
+      "default": "./dist/internals.js"
+    },
     "./desktop": {
       "types": "./dist/desktop/index.d.ts",
       "default": "./dist/desktop/index.js"

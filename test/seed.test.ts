@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { HybridClock, InMemoryFileSystem, LiveRecords, RecordCollection } from "../src/index";
+import { HybridClock, InMemoryFileSystem, LiveRecords, RecordCollection } from "../src/internals";
 
 const columnSchema = z.object({ title: z.string() });
 type Column = z.infer<typeof columnSchema>;

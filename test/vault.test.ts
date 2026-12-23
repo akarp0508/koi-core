@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, RecordCollection, Vault, VaultNotReadyError, inspectVault, setUpVault } from "../src/index";
+import { InMemoryFileSystem, RecordCollection, Vault, VaultNotReadyError, inspectVault, setUpVault } from "../src/internals";
 
 describe("inspectVault", () => {
   let fs: InMemoryFileSystem;

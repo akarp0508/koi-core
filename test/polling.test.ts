@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { LOG_CHECKS_KEY, startPolling } from "../src/index";
+import { LOG_CHECKS_KEY, startPolling } from "../src/internals";
 
 let visibility: DocumentVisibilityState = "visible";
 const show = (state: DocumentVisibilityState) => {

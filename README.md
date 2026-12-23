@@ -194,10 +194,11 @@ await t.approvals.approveNext();                    // or rejectNext(), approveA
 
 ## Entry points
 
-- `koi-core`: the plain logic (vault, records, live updates, settings) and the bare `createKoiApp`, which takes an opened vault and device id (for tests and custom setups).
+- `koi-core`: what an app needs to describe its data: `records`, `single`, `documents`, `series`, the position helpers, and `toolFor` with the tool types.
 - `koi-core/app`: `createKoiApp` with the start-up screens and the platform picked at run time. Needs koi-ui.
 - `koi-core/testing`: `testApp(app)` for an app's tests.
 - `koi-core/desktop`, `koi-core/android`: the platform parts.
+- `koi-core/internals`: everything koi-core is built from (vault, collections, live data, the low-level hooks `useLiveRecords` / `useLiveSingle` / `useLiveDocuments`, the shell-less `createBareKoiApp`, the AI pieces). For koi-core itself, its tests and rare special cases; it may change without notice.
 - `koi-core/vite`: `koiVite()`, the Vite settings for an app (used by the command, and by ejected apps).
 - The `koi-core` command: `new`, `dev`, `build`, `android init|dev|build`, `prepare`, `eject`.
 

@@ -2,10 +2,10 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
-import { createKoiApp, series } from "../src/index";
+import { createBareKoiApp, series } from "../src/internals";
 import { testApp } from "../src/testing/index";
 
-const app = createKoiApp({
+const app = createBareKoiApp({
   name: "stocks",
   collections: { prices: series(z.object({ at: z.string(), close: z.number() }), { key: "at" }) },
   tools: { prices: "write" },

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { InMemoryFileSystem, setUpVault, useVaultSetup, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, setUpVault, useVaultSetup, type VaultPlatform } from "../src/internals";
 
 function platformWith(folders: Record<string, InMemoryFileSystem>, pick: string | null): VaultPlatform {
   const config = new InMemoryFileSystem();

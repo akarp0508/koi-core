@@ -4,7 +4,7 @@ import { NavItem, Modal } from "koi-ui";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 import { createKoiApp } from "../src/app/index";
-import { records, single } from "../src/index";
+import { records, single } from "../src/internals";
 import { testApp } from "../src/testing/index";
 
 // A small app, declared the way an app's data.ts does it.

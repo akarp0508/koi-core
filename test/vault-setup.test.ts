@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { InMemoryFileSystem, VaultSetup, setUpVault, type FileSystem, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, VaultSetup, setUpVault, type FileSystem, type VaultPlatform } from "../src/internals";
 
 /** A platform whose folders are in-memory file systems, so no real picker is needed. */
 class FakePlatform implements VaultPlatform {

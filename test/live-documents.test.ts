@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { DocumentCollection, InMemoryFileSystem, LiveDocuments } from "../src/index";
+import { DocumentCollection, InMemoryFileSystem, LiveDocuments } from "../src/internals";
 
 const schema = z.object({ title: z.string() });
 

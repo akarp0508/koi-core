@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   InMemoryFileSystem, LiveRecords, LiveSingle, RecordCollection, buildToolBox, records, single,
   type LiveCollections, type ToolBox,
-} from "../src/index";
+} from "../src/internals";
 
 const cardSchema = z.object({ title: z.string().describe("What the card says"), done: z.boolean().default(false) });
 const settingsSchema = z.object({ sortBy: z.string().default("title"), compact: z.boolean().default(false) });

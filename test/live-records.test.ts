@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, LiveRecords, RecordCollection } from "../src/index";
+import { InMemoryFileSystem, LiveRecords, RecordCollection } from "../src/internals";
 
 const taskSchema = z.object({ title: z.string(), done: z.boolean() });
 type Task = z.infer<typeof taskSchema>;

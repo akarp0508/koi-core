@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { InMemoryFileSystem, ScopedFileSystem } from "../src/index";
+import { InMemoryFileSystem, ScopedFileSystem } from "../src/internals";
 
 describe("ScopedFileSystem", () => {
   let base: InMemoryFileSystem;

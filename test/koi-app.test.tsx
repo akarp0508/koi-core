@@ -2,12 +2,12 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, RecordCollection, Vault, createKoiApp, records, setUpVault, single, type FileEntry, type FileSystem } from "../src/index";
+import { InMemoryFileSystem, RecordCollection, Vault, createBareKoiApp, records, setUpVault, single, type FileEntry, type FileSystem } from "../src/internals";
 
 const boardSchema = z.object({ name: z.string().default("My board"), columnIds: z.array(z.string()).default([]) });
 const cardSchema = z.object({ title: z.string(), description: z.string().default("") });
 
-const { KoiApp, useCollection, useSingle } = createKoiApp({
+const { KoiApp, useCollection, useSingle } = createBareKoiApp({
   name: "koiban",
   collections: { board: single(boardSchema), cards: records(cardSchema) },
 });
@@ -52,7 +52,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("createKoiApp", () => {
+describe("createBareKoiApp", () => {
   test("shows the fallback until everything is loaded, then the children", async () => {
     const { vault } = await openVault(new SlowListings());
     render(<KoiApp vault={vault} deviceId="laptop" fallback={<p>loading</p>}><Board /></KoiApp>);
@@ -125,7 +125,7 @@ describe("createKoiApp", () => {
 
   test("names that are not plain folder names are rejected when declaring", () => {
     for (const bad of ["", ".hidden", "a/b"]) {
-      expect(() => createKoiApp({ name: "x", collections: { [bad]: records(cardSchema) } })).toThrow("Not a valid collection name");
+      expect(() => createBareKoiApp({ name: "x", collections: { [bad]: records(cardSchema) } })).toThrow("Not a valid collection name");
     }
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   AgentServer, InMemoryFileSystem, SingleValue, agentServerSettings,
   type AgentServerApi, type ToolBox,
-} from "../src/index";
+} from "../src/internals";
 
 function fakeApi(takenPorts: number[] = []) {
   let handler: Parameters<AgentServerApi["onCall"]>[0] | undefined;
@@ -32,9 +32,10 @@ function fakeApi(takenPorts: number[] = []) {
 }
 
 const box: ToolBox = {
-  tools: [{ name: "echo", description: "Echoes", inputSchema: { type: "object" }, approval: "never", validate: () => undefined, summary: async () => undefined, call: async (input) => ({ ok: true, text: JSON.stringify(input) }) }],
+  tools: [{ name: "echo", description: "Echoes", inputSchema: { type: "object" }, approval: "never", validate: () => undefined, summary: async () => undefined, call: async (input) => ({ ok: true, text: JSON.stringify(input) }), run: async (input) => input }],
   call: async (name, input) => (name === "echo" ? { ok: true, text: JSON.stringify(input) } : { ok: false, error: "Unknown tool" }),
   summary: async () => undefined,
+  run: async (_name, input) => input,
 };
 
 async function setup(api = fakeApi(), saved?: object, about?: string) {
