@@ -69,7 +69,8 @@ const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringi
  */
 export class RecordCollection<T extends object> {
   private fileSystem: FileSystem;
-  private folder: string;
+  /** The collection's folder, e.g. "tasks". */
+  readonly folder: string;
   private schema: z.ZodType<T>;
   private deviceId: string;
   private clock: HybridClock;

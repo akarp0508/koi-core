@@ -1,6 +1,7 @@
 import type { DocumentCollection, LoadedDocuments, StoredDocument } from "./document-collection.js";
 import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
+import { startPolling } from "./polling.js";
 
 export interface LiveDocumentsOptions {
   /** How often to look for changed files, in ms. Default 3000. */
@@ -22,7 +23,7 @@ export class LiveDocuments<T extends object> {
   // Replaced (never changed in place) when something changes: React compares it by identity.
   private snapshot: LoadedDocuments<T> = { documents: [], problems: [] };
   private listeners = new Set<() => void>();
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopPolling: (() => void) | undefined;
   // Checks run one after another.
   private checks = new OneAtATime();
 
@@ -33,11 +34,8 @@ export class LiveDocuments<T extends object> {
 
   /** Loads the documents, then keeps checking for changes. Does nothing if already started. */
   async start(): Promise<void> {
-    if (this.timer !== undefined) return;
-    this.timer = setInterval(() => {
-      // A failed check is not fatal: the next tick tries again.
-      this.refresh().catch(() => {});
-    }, this.intervalMs);
+    if (this.stopPolling !== undefined) return;
+    this.stopPolling = startPolling(this.collection.folder, this.intervalMs, () => this.refresh());
     try {
       await this.checks.run(async () => {
         const files = await this.collection.listFiles();
@@ -52,8 +50,8 @@ export class LiveDocuments<T extends object> {
   }
 
   stop(): void {
-    clearInterval(this.timer);
-    this.timer = undefined;
+    this.stopPolling?.();
+    this.stopPolling = undefined;
   }
 
   /** The documents and problems as last seen. Same object until something changes. */

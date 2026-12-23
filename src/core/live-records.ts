@@ -1,5 +1,6 @@
 import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
+import { startPolling } from "./polling.js";
 import type { LoadedRecords, RecordCollection } from "./record-collection.js";
 
 export interface LiveRecordsOptions<T extends object = object> {
@@ -29,7 +30,7 @@ export class LiveRecords<T extends object> {
   // Replaced (never changed in place) when something changes: React compares it by identity.
   private snapshot: LoadedRecords<T> = { records: [], problems: [] };
   private listeners = new Set<() => void>();
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopPolling: (() => void) | undefined;
   private writeBack: ReturnType<typeof setTimeout> | undefined;
   // Checks run one after another.
   private checks = new OneAtATime();
@@ -44,11 +45,8 @@ export class LiveRecords<T extends object> {
 
   /** Loads the records, then keeps checking for changes. Does nothing if already started. */
   async start(): Promise<void> {
-    if (this.timer !== undefined) return;
-    this.timer = setInterval(() => {
-      // A failed check is not fatal: the next tick tries again.
-      this.refresh().catch(() => {});
-    }, this.intervalMs);
+    if (this.stopPolling !== undefined) return;
+    this.stopPolling = startPolling(this.collection.folder, this.intervalMs, () => this.refresh());
     try {
       await this.checks.run(async () => {
         const files = await this.collection.listDeviceFiles();
@@ -66,8 +64,8 @@ export class LiveRecords<T extends object> {
 
   /** Stops checking. Merged-in changes not written yet are written now. */
   stop(): void {
-    clearInterval(this.timer);
-    this.timer = undefined;
+    this.stopPolling?.();
+    this.stopPolling = undefined;
     if (this.writeBack !== undefined) {
       clearTimeout(this.writeBack);
       this.writeBack = undefined;
@@ -144,7 +142,7 @@ export class LiveRecords<T extends object> {
 
   /** Writes merged-in changes to this device's file after a pause, so several arrivals share one write. */
   private scheduleWriteBack(): void {
-    if (!this.collection.hasUnsavedChanges || this.writeBack !== undefined || this.timer === undefined) return;
+    if (!this.collection.hasUnsavedChanges || this.writeBack !== undefined || this.stopPolling === undefined) return;
     this.writeBack = setTimeout(() => {
       this.writeBack = undefined;
       this.collection.save().catch(() => {}); // tried again after the next check
