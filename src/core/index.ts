@@ -18,3 +18,5 @@ export * from "./tools.js";
 export * from "./approvals.js";
 export * from "./agent-server.js";
 export * from "./chat.js";
+export * from "./document-collection.js";
+export * from "./document-file.js";

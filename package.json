@@ -100,5 +100,8 @@
   },
   "bin": {
     "koi-core": "scripts/koi-core.mjs"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
   }
 }
