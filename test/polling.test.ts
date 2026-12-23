@@ -58,3 +58,20 @@ test("with the log key set, each check's time is logged", async () => {
   expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[koi-core\] check notes: \d+ ms$/));
   stop();
 });
+
+test("a run of failing checks is logged once, and again when checks work again", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
+  let fail = true;
+  const stop = startPolling("tasks", 3000, async () => {
+    if (fail) throw new Error("The folder is gone");
+  });
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn.mock.calls[0][0]).toBe("[koi-core] check tasks failed, trying again every 3 s:");
+  fail = false;
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(info).toHaveBeenCalledTimes(1);
+  expect(info).toHaveBeenCalledWith("[koi-core] check tasks works again");
+  stop();
+});

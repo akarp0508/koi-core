@@ -156,7 +156,7 @@ Only what the user has agreed. Built up step by step.
 
 - **No blank window:** `koi-core/app` catches errors while the vault's data loads and crashes in the app's own screens, and shows a start-up-style card instead: "Couldn't read your data" for a loading error, "Something went wrong in <app>" for a screen crash, with the vault folder and the error message (also written to the console).
 - **Its buttons:** Try again (loads everything from the vault again), Restart app (reloads the whole page; the remembered folder stays), Choose another folder (the folder picker), and Start blank… (danger).
-- **Start blank moves, never deletes:** after a ConfirmDialog it moves this app's folder in the vault to `<app>.broken-<date>` (synced like everything else, so on every device), then opens the app empty with its seeds. Other apps keep their data; the old files can be looked at or moved back by hand.
+- **Start blank moves, never deletes:** after a ConfirmDialog it moves this app's folder in the vault to `<app>.broken-<date>` (synced like everything else), then opens the app empty with its seeds. A device that still has the app open keeps the data in memory and writes it back with its next save, so the dialog says to close the app on the other devices first. Other apps keep their data; the old files can be looked at or moved back by hand.
 - The plain `KoiApp` from `koi-core` keeps throwing the error, for apps that handle it themselves.
 
 ## AI

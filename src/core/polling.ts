@@ -19,15 +19,21 @@ function loggingChecks(): boolean {
 
 /**
  * Runs `check` every `intervalMs` while the page is visible, and once when it becomes visible again.
- * A failed check is not fatal: the next one tries again. `label` names it in the log. Gives a function that stops.
+ * A failed check is not fatal: the next one tries again (the first failure of a run, and the recovery, are logged). `label` names it in the log. Gives a function that stops.
  */
 export function startPolling(label: string, intervalMs: number, check: () => Promise<unknown>): () => void {
+  // Whether the last check failed: a run of failures is logged once, and again when checks work again.
+  let failing = false;
   const run = async () => {
     const started = performance.now();
     try {
       await check();
-    } catch {
-      // tried again next time
+      if (failing) console.info(`[koi-core] check ${label} works again`);
+      failing = false;
+    } catch (error) {
+      // Tried again next time; said once, so a vault that went away (unplugged, permission lost) isn't silent.
+      if (!failing) console.warn(`[koi-core] check ${label} failed, trying again every ${Math.round(intervalMs / 1000)} s:`, error);
+      failing = true;
     }
     if (loggingChecks()) console.info(`[koi-core] check ${label}: ${Math.round(performance.now() - started)} ms`);
   };

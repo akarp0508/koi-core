@@ -6,7 +6,7 @@ Rules for working on an app made with `koi-core new`. The README of koi-core exp
 
 - The app is `src/data.ts` (its data), `src/App.tsx` (its screens) and `app-icon.svg`. The `.koi/` folder (Tauri project, page, icons) is generated on every run: never edit it. If a Tauri file must change, `npx koi-core eject` writes them into the app for good.
 - `npm run dev` runs the desktop app, `npm run build` builds it, `npm run android:init` / `android:dev` / `android:build` do the same for Android, `npm test` runs the tests (Vitest; `src/App.test.tsx` is an example).
-- `data.ts` exports the app object, then takes what the screens use from it: `export const app = createKoiApp({ ... })` and `export const { start, KoiShell, useCollection, useSingle, RecordModal } = app`.
+- `data.ts` exports the app object, then takes what the screens use from it: `export const collections = { ... }`, `export const app = createKoiApp({ ..., collections })` and `export const { start, KoiShell, useCollection, useSingle, RecordModal } = app`.
 
 ## Data
 
@@ -22,8 +22,8 @@ Rules for working on an app made with `koi-core new`. The README of koi-core exp
 
 ## AI (only if the app passes `tools`)
 
-- Generated tools only read; `"write"` under a collection's name lets agents change it. Data with rules (e.g. moving a card) gets the app's own tools, which screens run with `useAction` (typed by what `run` returns). Own tools in their own file are made with `toolFor<typeof collections>()`, so `collections` is typed without casts. An own tool changes data only through the `collections` it is given, so its changes can be undone. `about` says in a sentence or two what the app's data is.
+- Generated tools only read; `"write"` under a collection's name lets agents change it. Data with rules (e.g. moving a card) gets the app's own tools, which screens run with `useAction` (typed by what `run` returns). Own tools in their own file are made with `const tool = toolFor<typeof collections>()` (with `import type { collections } from "./data"`, which avoids an import loop), so `collections` is typed without casts. An own tool changes data only through the `collections` it is given, so its changes can be undone. `about` says in a sentence or two what the app's data is.
 
 ## Tests
 
-- Use `testApp` from `koi-core/testing`: `const t = await testApp(app)`, data through `t.records`, `t.single` and `t.series`, screens with `render(<Screen />, { wrapper: t.Wrapper })`, tool approvals with `t.approvals`. Don't build vaults or live collections by hand.
+- Use `testApp` from `koi-core/testing`: `const t = await testApp(app)`, data through `t.records`, `t.single`, `t.documents` and `t.series`, screens with `render(<Screen />, { wrapper: t.Wrapper })`, tool approvals with `t.approvals`. Don't build vaults or live collections by hand.

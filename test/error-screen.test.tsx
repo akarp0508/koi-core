@@ -76,7 +76,7 @@ test("Start blank moves the app's files aside after asking, then opens the app e
   await screen.findByText("Couldn't read your data");
   vault.failing = false;
   await click("Start blank…");
-  expect(screen.getByText(/Its files are moved to a "Tasks.broken-…" folder/)).toBeTruthy();
+  expect(screen.getByText(/Its files are moved to a "Tasks.broken-…" folder.*Close Tasks on your other devices first/)).toBeTruthy();
   await click("Start blank");
   expect(await screen.findByText("No tasks")).toBeTruthy();
   const moved = (await vault.list("")).map((entry) => entry.name).filter((name) => name.startsWith("tasks.broken-"));
