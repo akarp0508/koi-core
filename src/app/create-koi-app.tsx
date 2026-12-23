@@ -2,6 +2,7 @@ import { useTheme } from "koi-ui";
 import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { CollectionDefinition } from "../core/collections.js";
+import type { ToolsConfig } from "../core/tools.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 import { createKoiApp as createBareKoiApp } from "../react/create-koi-app.js";
 import { useVaultSetup } from "../react/use-vault-setup.js";
@@ -13,6 +14,8 @@ import { StartupScreen } from "./startup-screen.js";
 
 export interface KoiAppConfig<C> extends KoiAppSettings {
   collections: C;
+  /** Tools for agents: switch generated ones off (`false`) or add the app's own. See `ToolsConfig`. */
+  tools?: ToolsConfig<C>;
 }
 
 

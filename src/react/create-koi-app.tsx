@@ -3,6 +3,7 @@ import { checkDeclaredName, type CollectionDefinition, type RecordNames, type Si
 import { LiveRecords } from "../core/live-records.js";
 import { HybridClock } from "../core/hybrid-clock.js";
 import { LiveSingle } from "../core/live-single.js";
+import { buildToolBox, type ToolBox, type ToolsConfig } from "../core/tools.js";
 import { RecordCollection } from "../core/record-collection.js";
 import type { Vault } from "../core/vault.js";
 import { useRecords } from "./use-records.js";
@@ -21,6 +22,7 @@ interface KoiAppProps {
 interface LiveData {
   records: Map<string, LiveRecords<any>>;
   singles: Map<string, LiveSingle<any>>;
+  tools: ToolBox;
 }
 
 /**
@@ -31,7 +33,7 @@ interface LiveData {
  *     collections: { settings: single(...), lists: records(...), tasks: records(...) },
  *   });
  */
-export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: { name: string; collections: C }) {
+export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: { name: string; collections: C; tools?: ToolsConfig<C> }) {
   for (const name of Object.keys(config.collections)) checkDeclaredName(name);
 
   const DataContext = createContext<LiveData | undefined>(undefined);
@@ -39,7 +41,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
   /** Builds (but does not start) the live objects of every declaration, in the app's folder of the vault. */
   function build(vault: Vault, deviceId: string): LiveData {
     const appFolder = vault.app(config.name);
-    const data: LiveData = { records: new Map(), singles: new Map() };
+    const data = { records: new Map(), singles: new Map() } as LiveData;
     // One clock for the whole app, so stamps grow across all its collections.
     const clock = new HybridClock(deviceId);
     for (const [name, definition] of Object.entries(config.collections)) {
@@ -49,6 +51,8 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
       if (definition.kind === "records") data.records.set(name, live);
       else data.singles.set(name, new LiveSingle(live, definition.schema));
     }
+    // The tools act on these live collections once they are loaded.
+    data.tools = buildToolBox(config.collections, config.tools, data);
     return data;
   }
 
@@ -100,5 +104,10 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
     return useLiveSingle(live);
   }
 
-  return { KoiApp, useCollection, useSingle };
+  /** The app's tools (generated for the collections, plus the config's own), bound to the loaded data. */
+  function useToolBox(): ToolBox {
+    return useData("useToolBox").tools;
+  }
+
+  return { KoiApp, useCollection, useSingle, useToolBox };
 }

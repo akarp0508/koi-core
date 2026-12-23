@@ -1,0 +1,324 @@
+import { z } from "zod";
+import type { CollectionDefinition, RecordsDefinition, SingleDefinition } from "./collections.js";
+import type { LiveRecords } from "./live-records.js";
+import type { LiveSingle } from "./live-single.js";
+
+// `any` is deliberate: which record type belongs to which name is only known per declaration.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** The live collections of an app, by name (what the app's data layer holds once the vault is open). */
+export interface LiveCollections {
+  records: Map<string, LiveRecords<any>>;
+  singles: Map<string, LiveSingle<any>>;
+}
+
+/** Plain functions on a records collection: the same operations as `useCollection`, usable outside components. */
+export interface RecordsHandle<T> {
+  /** Every record, in a fixed order (sorted by id). */
+  list(): (T & { id: string })[];
+  get(id: string): (T & { id: string }) | undefined;
+  create(fields: T): Promise<string>;
+  /** Changes only the given fields. Throws if there is no such record. */
+  update(id: string, changes: Partial<T>): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
+/** Plain functions on a single value. */
+export interface SingleHandle<T> {
+  get(): T;
+  /** Changes only the given fields. */
+  update(changes: Partial<T>): Promise<void>;
+}
+
+/** What a tool's functions get: a handle for each of the app's collections. */
+export interface ToolContext<C = Record<string, CollectionDefinition>> {
+  collections: {
+    [K in keyof C]: C[K] extends RecordsDefinition<infer T> ? RecordsHandle<T> : C[K] extends SingleDefinition<infer T> ? SingleHandle<T> : never;
+  };
+}
+
+/** A tool an app defines itself (not tied to a collection). */
+export interface ToolDefinition<I = any, C = any> {
+  /** What the tool does, for the agent. */
+  description: string;
+  /** The shape of the input. Field `.describe(...)` texts reach the agent. */
+  input: z.ZodType<I>;
+  /** `ask` (the default) asks the user before it runs; `never` runs it at once (for tools that only read). */
+  approval?: "ask" | "never";
+  /** One sentence for the approval dialog, e.g. `Delete card "Write docs"`. Without it the dialog shows the input. */
+  summary?: (input: I, context: ToolContext<C>) => string | Promise<string>;
+  run: (input: I, context: ToolContext<C>) => unknown | Promise<unknown>;
+}
+
+/**
+ * An app's tools config, by tool name: a definition adds a tool (or replaces a generated one of the
+ * same name), and `false` switches a generated one off.
+ */
+export type ToolsConfig<C = any> = Record<string, ToolDefinition<any, C> | false>;
+
+export type ToolResult = { ok: true; text: string } | { ok: false; error: string };
+
+/** A tool ready to be offered to an agent. */
+export interface Tool {
+  name: string;
+  description: string;
+  /** JSON Schema of the input. */
+  inputSchema: Record<string, unknown>;
+  approval: "ask" | "never";
+  /** One sentence describing what this call would do, or undefined if the tool has none (or the input is invalid). */
+  summary(input: unknown): Promise<string | undefined>;
+  /** Checks the input, runs the tool and returns its result as JSON text, or what went wrong. */
+  call(input: unknown): Promise<ToolResult>;
+}
+
+/** The tools of an app. */
+export interface ToolBox {
+  tools: Tool[];
+  call(name: string, input: unknown): Promise<ToolResult>;
+  summary(name: string, input: unknown): Promise<string | undefined>;
+}
+
+const DEFAULT_LIMIT = 100;
+const MAX_LIMIT = 1000;
+
+function recordsHandle(live: LiveRecords<any>): RecordsHandle<any> {
+  return {
+    list: () => [...live.getSnapshot().records].sort((a, b) => a.id.localeCompare(b.id)),
+    get: (id) => live.getSnapshot().records.find((record) => record.id === id),
+    create: (fields) => live.create(fields),
+    update: (id, changes) => live.update(id, changes),
+    remove: (id) => live.remove(id),
+  };
+}
+
+function singleHandle(live: LiveSingle<any>): SingleHandle<any> {
+  return { get: () => live.getSnapshot().value, update: (changes) => live.update(changes) };
+}
+
+/** The handles for every collection, bound to the live data. */
+export function makeToolContext<C extends Record<string, CollectionDefinition>>(live: LiveCollections): ToolContext<C> {
+  const collections: Record<string, unknown> = {};
+  for (const [name, records] of live.records) collections[name] = recordsHandle(records);
+  for (const [name, single] of live.singles) collections[name] = singleHandle(single);
+  return { collections } as ToolContext<C>;
+}
+
+/** The handles of a collection by name; the generated tools know which kind they were made for. */
+const recordsOf = (context: ToolContext<any>, name: string) => context.collections[name] as RecordsHandle<any>;
+const singleOf = (context: ToolContext<any>, name: string) => context.collections[name] as SingleHandle<any>;
+
+/**
+ * The object's fields, all optional and with their defaults removed. Zod's own `.partial()` keeps
+ * the defaults, so an update that leaves a field out would reset it to its default.
+ */
+function partialWithoutDefaults(schema: z.ZodObject): z.ZodObject {
+  const fields = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => [key, (field instanceof z.ZodDefault ? field.removeDefault() : field).optional()]),
+  );
+  return z.object(fields);
+}
+
+/** "title: Required; done: Expected boolean" */
+function formatIssues(error: z.ZodError): string {
+  return error.issues.map((issue) => (issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message)).join("; ");
+}
+
+function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, { unrepresentable: "any", io: "input" }) as Record<string, unknown>;
+  return rest;
+}
+
+/** A short readable form of some fields, for approval sentences: `title: "Write docs", done: false`. */
+function describeFields(fields: object): string {
+  const text = Object.entries(fields)
+    .filter(([key]) => key !== "id")
+    .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+    .join(", ");
+  return text.length > 80 ? `${text.slice(0, 77)}...` : text;
+}
+
+function matches(record: Record<string, unknown>, where: Record<string, unknown>): boolean {
+  return Object.entries(where).every(([key, value]) => JSON.stringify(record[key]) === JSON.stringify(value));
+}
+
+type Generated = { name: string; definition: ToolDefinition<any, any> & { approval: "ask" | "never" } };
+
+/** The generated tools of a records collection. Create and update need a `z.object` schema, to know the fields. */
+function generatedForRecords(name: string, definition: RecordsDefinition<any>): Generated[] {
+  const idInput = z.object({ id: z.string().describe("The id of the record") });
+  const generated: Generated[] = [
+    {
+      name: `${name}_list`,
+      definition: {
+        description: `List the records of "${name}": up to \`limit\` of them from \`offset\`, in a fixed order, keeping only those whose fields equal \`where\`. The result includes the total count.`,
+        input: z.object({
+          where: z.record(z.string(), z.unknown()).optional().describe("Keep only records whose fields equal these values"),
+          limit: z.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT).describe(`How many records at most (default ${DEFAULT_LIMIT}, up to ${MAX_LIMIT})`),
+          offset: z.number().int().min(0).default(0).describe("How many matching records to skip"),
+        }),
+        approval: "never",
+        run: ({ where, limit, offset }, context) => {
+          const matching = recordsOf(context, name).list().filter((record: Record<string, unknown>) => !where || matches(record, where));
+          return { total: matching.length, offset, limit, records: matching.slice(offset, offset + limit) };
+        },
+      },
+    },
+    {
+      name: `${name}_get`,
+      definition: {
+        description: `Get one record of "${name}" by its id.`,
+        input: idInput,
+        approval: "never",
+        run: ({ id }, context) => {
+          const record = recordsOf(context, name).get(id);
+          if (!record) throw new Error(`No record ${id} in "${name}"`);
+          return record;
+        },
+      },
+    },
+    {
+      name: `${name}_delete`,
+      definition: {
+        description: `Delete a record of "${name}" by its id.`,
+        input: idInput,
+        approval: "ask",
+        summary: ({ id }, context) => {
+          const record = recordsOf(context, name).get(id);
+          return record ? `Delete record ${id} from "${name}" (${describeFields(record)})` : `Delete record ${id} from "${name}"`;
+        },
+        run: async ({ id }, context) => {
+          const record = recordsOf(context, name).get(id);
+          if (!record) throw new Error(`No record ${id} in "${name}"`);
+          await recordsOf(context, name).remove(id);
+          return { deleted: record };
+        },
+      },
+    },
+  ];
+
+  if (definition.schema instanceof z.ZodObject) {
+    const fields = definition.schema;
+    generated.push(
+      {
+        name: `${name}_create`,
+        definition: {
+          description: `Create a record in "${name}". Returns the new record.`,
+          input: fields,
+          approval: "ask",
+          summary: (input) => `Create a record in "${name}" (${describeFields(input)})`,
+          run: async (input, context) => {
+            const id = await recordsOf(context, name).create(input);
+            return recordsOf(context, name).get(id);
+          },
+        },
+      },
+      {
+        name: `${name}_update`,
+        definition: {
+          description: `Change fields of a record in "${name}". Only the fields you give are changed; the others stay as they are. Returns the record.`,
+          input: partialWithoutDefaults(fields).extend({ id: z.string().describe("The id of the record") }),
+          approval: "ask",
+          summary: ({ id, ...changes }, context) => {
+            const record = recordsOf(context, name).get(id);
+            const what = record ? ` (${describeFields(record)})` : "";
+            return `Change record ${id} in "${name}"${what}: ${describeFields(changes)}`;
+          },
+          run: async ({ id, ...changes }, context) => {
+            await recordsOf(context, name).update(id, changes);
+            return recordsOf(context, name).get(id);
+          },
+        },
+      },
+    );
+  }
+  return generated;
+}
+
+/** The generated tools of a single value: get and update. */
+function generatedForSingle(name: string, definition: SingleDefinition<any>): Generated[] {
+  const generated: Generated[] = [
+    {
+      name: `${name}_get`,
+      definition: {
+        description: `Get the value of "${name}".`,
+        input: z.object({}),
+        approval: "never",
+        run: (_input, context) => singleOf(context, name).get(),
+      },
+    },
+  ];
+  if (definition.schema instanceof z.ZodObject) {
+    generated.push({
+      name: `${name}_update`,
+      definition: {
+        description: `Change fields of "${name}". Only the fields you give are changed. Returns the value.`,
+        input: partialWithoutDefaults(definition.schema),
+        approval: "ask",
+        summary: (input) => `Change "${name}": ${describeFields(input)}`,
+        run: async (input, context) => {
+          await singleOf(context, name).update(input);
+          return singleOf(context, name).get();
+        },
+      },
+    });
+  }
+  return generated;
+}
+
+function makeTool(name: string, definition: ToolDefinition<any, any>, context: ToolContext<any>): Tool {
+  return {
+    name,
+    description: definition.description,
+    inputSchema: jsonSchemaOf(definition.input),
+    approval: definition.approval ?? "ask",
+    async summary(input) {
+      const parsed = definition.input.safeParse(input);
+      if (!parsed.success || !definition.summary) return undefined;
+      try {
+        return await definition.summary(parsed.data, context);
+      } catch {
+        return undefined; // the approval dialog then shows the input
+      }
+    },
+    async call(input) {
+      const parsed = definition.input.safeParse(input ?? {});
+      if (!parsed.success) return { ok: false, error: formatIssues(parsed.error) };
+      try {
+        const value = await definition.run(parsed.data, context);
+        return { ok: true, text: JSON.stringify(value ?? null, null, 2) };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
+  };
+}
+
+/**
+ * The tools of an app, bound to its live data: for each collection the generated ones
+ * (`<name>_list`, `_get`, `_create`, `_update`, `_delete`; a single gets `_get` and `_update`),
+ * with the config's tools added, replacing generated ones of the same name, and `false` removing them.
+ */
+export function buildToolBox<C extends Record<string, CollectionDefinition>>(
+  collections: C,
+  config: ToolsConfig<C> | undefined,
+  live: LiveCollections,
+): ToolBox {
+  const context = makeToolContext<C>(live);
+  const definitions = new Map<string, ToolDefinition<any, any>>();
+  for (const [name, definition] of Object.entries(collections)) {
+    const generated = definition.kind === "records" ? generatedForRecords(name, definition) : generatedForSingle(name, definition);
+    for (const tool of generated) definitions.set(tool.name, tool.definition);
+  }
+  for (const [name, definition] of Object.entries(config ?? {})) {
+    if (definition === false) definitions.delete(name);
+    else definitions.set(name, definition);
+  }
+
+  const tools = [...definitions].map(([name, definition]) => makeTool(name, definition, context));
+  const find = (name: string) => tools.find((tool) => tool.name === name);
+  return {
+    tools,
+    call: async (name, input) => (await find(name)?.call(input)) ?? { ok: false, error: `Unknown tool "${name}"` },
+    summary: async (name, input) => find(name)?.summary(input),
+  };
+}
