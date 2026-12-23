@@ -33,5 +33,9 @@
     "typescript": "~7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "github:akarp0508/koi-core": true,
+    "github:akarp0508/koi-ui": true
   }
 }
