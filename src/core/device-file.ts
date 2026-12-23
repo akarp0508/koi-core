@@ -4,14 +4,15 @@ import type { Stamp } from "./hybrid-clock.js";
 /**
  * The layout of one device's file, `<collection>/devices/<device-id>.json`:
  *
- *   {"format":1,"device":"laptop-7f3a","records":{
+ *   {"format":1,"version":2,"device":"laptop-7f3a","records":{
  *   "abc":{"fields":{"title":{"value":"Buy milk","at":"<stamp>"},"done":{"value":false,"at":"<stamp>"}}},
  *   "def":{"fields":{...},"deleted":"<stamp>"}
  *   }}
  *
  * Every field carries the stamp of its last change, so two devices' versions of a record can be
  * merged field by field. A deleted record keeps its fields and gets a `deleted` stamp: a field
- * changed after the delete brings it back (the later change wins).
+ * changed after the delete brings it back (the later change wins). `version` is the app's data version
+ * the records are in (see migrations.ts); it is left out at version 1.
  */
 export const DEVICE_FILE_FORMAT = 1;
 
@@ -22,6 +23,7 @@ const fieldSchema = z.object({ value: z.unknown().optional(), at: z.string() });
 const entrySchema = z.object({ fields: z.record(z.string(), fieldSchema), deleted: z.string().optional() });
 const fileSchema = z.object({
   format: z.number(),
+  version: z.number().int().positive().optional(),
   device: z.string().optional(),
   records: z.record(z.string(), entrySchema),
 });
@@ -40,8 +42,14 @@ export interface RecordEntry {
 /** All records as one device knows them, by id. */
 export type RecordEntries = Map<string, RecordEntry>;
 
+/** A device file's records and the data version they are in (1 if the file names none). */
+export interface DeviceFileContent {
+  version: number;
+  entries: RecordEntries;
+}
+
 /** Reads a device file's text. Throws an Error saying what is wrong if it isn't one we understand. */
-export function parseDeviceFile(text: string): RecordEntries {
+export function parseDeviceFile(text: string): DeviceFileContent {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -53,13 +61,17 @@ export function parseDeviceFile(text: string): RecordEntries {
   if (parsed.data.format > DEVICE_FILE_FORMAT) {
     throw new Error(`written by a newer version (format ${parsed.data.format}; this app understands ${DEVICE_FILE_FORMAT})`);
   }
-  return new Map(Object.entries(parsed.data.records));
+  return { version: parsed.data.version ?? 1, entries: new Map(Object.entries(parsed.data.records)) };
 }
 
-/** The text of a device file: one record per line, so it stays readable and diffs well. */
-export function formatDeviceFile(deviceId: string, entries: RecordEntries): string {
+/**
+ * The text of a device file: one record per line, so it stays readable and diffs well.
+ * `version` is the records' data version; version 1 isn't written, so older files stay as they were.
+ */
+export function formatDeviceFile(deviceId: string, entries: RecordEntries, version = 1): string {
   const lines = [...entries].map(([id, entry]) => `${JSON.stringify(id)}:${JSON.stringify(entry)}`);
-  const head = `{"format":${DEVICE_FILE_FORMAT},"device":${JSON.stringify(deviceId)},"records":{`;
+  const versionPart = version > 1 ? `"version":${version},` : "";
+  const head = `{"format":${DEVICE_FILE_FORMAT},${versionPart}"device":${JSON.stringify(deviceId)},"records":{`;
   return lines.length === 0 ? `${head}}}\n` : `${head}\n${lines.join(",\n")}\n}}\n`;
 }
 

@@ -91,6 +91,16 @@ Only what the user has agreed. Built up step by step.
 - **One device, no polling:** changes show up at once and tests wait for no timers. Sync and merging are tested inside koi-core.
 - **`data.ts` exports the app object:** `export const app = createKoiApp({ ... }); export const { start, KoiShell, useCollection, useSingle } = app;` (template and notes example). Older apps keep working and add the line when they want tests.
 
+## Migrations (#37)
+
+- **A collection declares its version and the steps from older ones:** `records(schema, { version: 2, migrate: { 2: (old) => ({ name: old.title, color: "grey" }) } })`. A step turns a record of the version before into its own version's shape. Steps chain: a file at version 1 runs step 2, then 3, up to the app's version. Records and singles only; documents are planned when an app needs them. A collection without `version` is version 1, so nothing changes for existing apps.
+- **The version is kept per device file,** in its first line (`{"format":1,"version":2,...}`). A device writes its whole file with its own app version, so every record in a file has one shape. Reading an older file migrates all its records, deleted ones too (so one that comes back has the new shape), before they are merged.
+- **Stamps after a migration:** a field whose name and value are unchanged keeps its stamp; a new or changed field gets the newest stamp of that record's old fields. Every device that migrates the same old data gets the same result, and a real edit made after the old data still wins.
+- **An older app skips files written by a newer version** and shows a problem saying to update the app. It keeps working on what it knows; the newer device still reads and migrates the older device's changes.
+- **A step that throws, or gives data that fails the schema, makes that record a problem** (named; the rest keeps working).
+- **Migrated data is written into this device's file on its next save,** not at once.
+- **Moves between collections are app code,** not migrations (e.g. koiban: if a column still has `cardIds`, give its cards `columnId` and `position`, then clear the list). The app runs such a step once at start, as normal edits that sync like any change.
+
 ## AI
 
 Agreed (all of them are decided):

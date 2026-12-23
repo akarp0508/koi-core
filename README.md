@@ -56,6 +56,8 @@ const { records: notes, create, update, remove } = useCollection("notes");
 
 Starting data goes in `records(schema, { seed: { todo: { title: "To do" } } })`: records with fixed ids, created once per vault. Two devices that start before syncing don't double them, and one the user deletes stays deleted.
 
+When a later version of the app changes a collection's shape, give it a version and a step from the one before: `records(tagSchema, { version: 2, migrate: { 2: (old) => ({ name: old.title, color: "grey" }) } })` (also for `single`). Data written by an older version is migrated when read; an older app on another device skips the newer data and says to update. Moving data between collections is the app's own one-time code.
+
 On every `dev`, `build` or `android ...` run, koi-core makes the rest in a git-ignored `.koi/` folder: the Tauri project (plugins, permissions, icons), the page and the entry, and it runs Vite with its own settings. So updates reach every app with `npm update`. If an app needs to change those files by hand, `npx koi-core eject` writes them into the app for good. See `examples/notes/` for a small complete app.
 
 ## Ordered lists
