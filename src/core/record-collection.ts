@@ -7,9 +7,10 @@ import {
   parseDeviceFile,
   valuesOf,
   type RecordEntries,
+  type RecordEntry,
 } from "./device-file.js";
 import { FileNotFoundError, type FileSystem } from "./file-system.js";
-import { HybridClock } from "./hybrid-clock.js";
+import { HybridClock, SEED_STAMP } from "./hybrid-clock.js";
 import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
 
@@ -150,6 +151,34 @@ export class RecordCollection<T extends object> {
     if (!entry || !isPresent(entry)) return undefined;
     const parsed = this.schema.safeParse(valuesOf(entry));
     return parsed.success ? { id, ...parsed.data } : undefined;
+  }
+
+  /**
+   * Creates the seed records (starting data with fixed ids) that this device has never heard of, and saves.
+   * A record that exists, or existed and was deleted, on any device read so far is left alone. The seed's
+   * fields carry the oldest possible stamp, so even a device that seeds before another device's delete has
+   * reached it cannot bring a deleted seed back, and a seed never wins over a real edit. Throws, naming the
+   * id, if a seed doesn't match the schema.
+   */
+  async seed(seeds: Record<string, T>): Promise<boolean> {
+    this.requireLoaded();
+    let added = false;
+    for (const [id, fields] of Object.entries(seeds)) {
+      if (this.entries.has(id)) continue;
+      const parsed = this.schema.safeParse(fields);
+      if (!parsed.success) throw new Error(`Seed "${id}": ${describeIssues(parsed.error)}`);
+      const entry: RecordEntry = { fields: {} };
+      for (const [name, value] of Object.entries(parsed.data as Record<string, unknown>)) {
+        if (value !== undefined) entry.fields[name] = { value, at: SEED_STAMP };
+      }
+      this.entries.set(id, entry);
+      added = true;
+    }
+    if (added) {
+      this.unsaved = true;
+      await this.save();
+    }
+    return added;
   }
 
   /** Adds a record and saves. Gives its new id. Throws if the fields don't match the schema. */

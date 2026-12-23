@@ -57,8 +57,9 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
         continue;
       }
       const readAtOnce = definition.kind === "records" ? definition.readAtOnce : undefined;
+      const seed = definition.kind === "records" ? definition.seed : undefined;
       const collection = new RecordCollection(appFolder, name, definition.schema, { deviceId, clock, readAtOnce });
-      const live = new LiveRecords(collection, { readAtOnce });
+      const live = new LiveRecords(collection, { readAtOnce, seed });
       if (definition.kind === "records") data.records.set(name, live);
       else data.singles.set(name, new LiveSingle(live, definition.schema));
     }

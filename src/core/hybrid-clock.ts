@@ -12,6 +12,12 @@ function makeStamp(time: number, counter: number, deviceId: string): Stamp {
   return `${String(time).padStart(TIME_DIGITS, "0")}-${String(counter).padStart(COUNTER_DIGITS, "0")}-${deviceId}`;
 }
 
+/**
+ * The stamp of seed data (starting records an app declares): older than any real change, so a seed never
+ * wins over an edit or a delete made on any device. Every device writes the same one, so seeds never conflict.
+ */
+export const SEED_STAMP: Stamp = makeStamp(0, 0, "seed");
+
 /** The time and counter of a stamp, or undefined if it isn't one. */
 export function readStamp(stamp: string): { time: number; counter: number } | undefined {
   const match = /^(\d{18})-(\d{6})-.+$/.exec(stamp);

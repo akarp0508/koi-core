@@ -2,13 +2,15 @@ import { mapAtOnce } from "./map-at-once.js";
 import { OneAtATime } from "./one-at-a-time.js";
 import type { LoadedRecords, RecordCollection } from "./record-collection.js";
 
-export interface LiveRecordsOptions {
+export interface LiveRecordsOptions<T extends object = object> {
   /** How often to check the other devices' files, in ms. Default 3000. */
   intervalMs?: number;
   /** How long to wait before writing merged-in changes to this device's file, in ms. Default 5000. */
   writeBackMs?: number;
   /** Device files read at the same time. Default 8. */
   readAtOnce?: number;
+  /** Starting records with fixed ids, created at start if missing (see RecordCollection.seed). */
+  seed?: Record<string, T>;
 }
 
 /**
@@ -21,6 +23,7 @@ export class LiveRecords<T extends object> {
   private intervalMs: number;
   private writeBackMs: number;
   private readAtOnce: number;
+  private seedRecords: Record<string, T> | undefined;
   // The modified time of every other device's file at the last check, so only changed files are read.
   private seen = new Map<string, number>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
@@ -31,11 +34,12 @@ export class LiveRecords<T extends object> {
   // Checks run one after another.
   private checks = new OneAtATime();
 
-  constructor(collection: RecordCollection<T>, options: LiveRecordsOptions = {}) {
+  constructor(collection: RecordCollection<T>, options: LiveRecordsOptions<T> = {}) {
     this.collection = collection;
     this.intervalMs = options.intervalMs ?? 3000;
     this.writeBackMs = options.writeBackMs ?? 5000;
     this.readAtOnce = options.readAtOnce ?? 8;
+    this.seedRecords = options.seed;
   }
 
   /** Loads the records, then keeps checking for changes. Does nothing if already started. */
@@ -50,6 +54,7 @@ export class LiveRecords<T extends object> {
         const files = await this.collection.listDeviceFiles();
         await this.collection.load();
         for (const file of files) this.seen.set(file.name, file.modified);
+        if (this.seedRecords) await this.collection.seed(this.seedRecords);
         this.publish();
       });
     } catch (error) {
