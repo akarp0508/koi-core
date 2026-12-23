@@ -83,6 +83,14 @@ Only what the user has agreed. Built up step by step.
 - **If the saved folder opens but its marker is gone,** the flow shows a warning ("this folder no longer looks like your vault") and never sets up silently. The choices are "Try again", "Choose another folder" and, worded clearly as a separate choice, "Set it up again here". This guards against a stuck storage service returning an empty listing.
 - **No local index in the first version.** The app reads its files once, keeps them in memory and updates on file changes. An index can be added later if it gets slow.
 
+## Testing helpers (`koi-core/testing`, #36)
+
+- **An entry point for app tests:** `testApp(app)` takes what `createKoiApp` returned and gives an in-memory vault with the app's collections loaded (seeds applied), typed access to them, and the app's tool box (`t.tools`). `createKoiApp` keeps its config for this.
+- **Screens render inside the app** with `render(<Board />, { wrapper: t.Wrapper })`, using the app's own React Testing Library (koi-core adds no test dependency). The start-up screens are skipped, and `<dialog>` gets the `showModal`/`close` jsdom lacks.
+- **Approvals:** `t.approvals.approveNext()`, `rejectNext()` and `approveAll()` answer tool calls that wait for the user.
+- **One device, no polling:** changes show up at once and tests wait for no timers. Sync and merging are tested inside koi-core.
+- **`data.ts` exports the app object:** `export const app = createKoiApp({ ... }); export const { start, KoiShell, useCollection, useSingle } = app;` (template and notes example). Older apps keep working and add the line when they want tests.
+
 ## AI
 
 Agreed (all of them are decided):
