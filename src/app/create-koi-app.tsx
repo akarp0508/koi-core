@@ -7,7 +7,7 @@ import type { ApprovalQueue } from "../core/approvals.js";
 import type { ToolsConfig } from "../core/tools.js";
 import type { VaultPlatform } from "../core/vault-setup.js";
 import { APP_INTERNALS } from "../react/app-internals.js";
-import { createKoiApp as createBareKoiApp } from "../react/create-koi-app.js";
+import { createBareKoiApp } from "../react/create-koi-app.js";
 import { useVaultSetup } from "../react/use-vault-setup.js";
 import { AgentServerProvider } from "./agent-server-section.js";
 import { detectPlatform } from "./detect-platform.js";

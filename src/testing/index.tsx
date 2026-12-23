@@ -53,7 +53,7 @@ export interface TestApp<C extends Record<string, CollectionDefinition>> {
 /**
  * An app ready for tests: an in-memory vault with every collection of `app` loaded (seeds applied), on one
  * device and without polling, so a change shows up at once and nothing waits for timers.
- * `app` is what `createKoiApp` returned (from `koi-core` or `koi-core/app`).
+ * `app` is what `createKoiApp` (koi-core/app) or `createBareKoiApp` (koi-core/internals) returned.
  *
  *   const t = await testApp(app);
  *   await t.records("cards").create({ title: "Buy milk" });

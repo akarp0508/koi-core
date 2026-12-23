@@ -12,10 +12,10 @@ import { buildToolBox, type ActionInput, type ActionNames, type ActionResult, ty
 import { RecordCollection } from "../core/record-collection.js";
 import { UndoLog } from "../core/undo-log.js";
 import type { Vault } from "../core/vault.js";
-import { useDocuments as useLiveDocuments } from "./use-documents.js";
-import { useRecords } from "./use-records.js";
+import { useLiveDocuments } from "./use-documents.js";
+import { useLiveRecords } from "./use-records.js";
 import { useSeriesNameList, useSeriesPoints } from "./use-series.js";
-import { useSingle as useLiveSingle } from "./use-single.js";
+import { useLiveSingle } from "./use-single.js";
 import { APP_INTERNALS, type AppInternals, type LiveData } from "./app-internals.js";
 
 /** Thrown (during render) by `KoiApp` when the vault's data could not be loaded; `cause` is what went wrong. */
@@ -45,7 +45,7 @@ interface KoiAppProps {
  *     collections: { settings: single(...), lists: records(...), tasks: records(...) },
  *   });
  */
-export function createKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: { name: string; collections: C; tools?: T & NoInfer<ToolsConfig<C>> }) {
+export function createBareKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: { name: string; collections: C; tools?: T & NoInfer<ToolsConfig<C>> }) {
   for (const name of Object.keys(config.collections)) checkDeclaredName(name);
 
   const DataContext = createContext<LiveData | undefined>(undefined);
@@ -120,7 +120,7 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   /** The records of a collection declared with `records(...)`, plus create, update and remove. */
   function useCollection<K extends RecordNames<C>>(name: K) {
     const live = useData("useCollection").records.get(name) as LiveRecords<ValueOf<C[K]>>;
-    return useRecords(live);
+    return useLiveRecords(live);
   }
 
   /** The documents of a collection declared with `documents(...)`, plus create, update and remove. */

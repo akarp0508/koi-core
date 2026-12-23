@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isPosition, positionAt, positionBetween, positionsFor, sortByPosition } from "../src/index";
+import { isPosition, positionAt, positionBetween, positionsFor, sortByPosition } from "../src/internals";
 
 describe("positionBetween", () => {
   test("the first key of an empty list is a valid key in the middle", () => {

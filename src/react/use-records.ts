@@ -6,7 +6,7 @@ import type { LoadedRecords } from "../core/record-collection.js";
  * The current records of a collection (re-rendering whenever they change),
  * plus the actions to change them. `live` must be started by the app.
  */
-export function useRecords<T extends object>(live: LiveRecords<T>) {
+export function useLiveRecords<T extends object>(live: LiveRecords<T>) {
   // useSyncExternalStore wants a subscribe function that stays the same between renders.
   const subscribe = useCallback((onChange: () => void) => live.subscribe(onChange), [live]);
   const snapshot: LoadedRecords<T> = useSyncExternalStore(subscribe, () => live.getSnapshot());

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { fileSystemContract } from "./file-system-contract";
-import { FileNotFoundError, InMemoryFileSystem } from "../src/index";
+import { FileNotFoundError, InMemoryFileSystem } from "../src/internals";
 
 describe("InMemoryFileSystem", () => {
   let time: number;

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, LiveRecords, RecordCollection } from "../src/index";
+import { InMemoryFileSystem, LiveRecords, RecordCollection } from "../src/internals";
 
 const schema = z.object({ n: z.number() });
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

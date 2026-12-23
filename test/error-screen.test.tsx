@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { createKoiApp } from "../src/app/index";
-import { InMemoryFileSystem, RecordCollection, Vault, records, setUpVault, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, RecordCollection, Vault, records, setUpVault, type VaultPlatform } from "../src/internals";
 
 const { KoiApp, useCollection } = createKoiApp({ name: "tasks", title: "Tasks", collections: { tasks: records(z.object({ title: z.string() })) } });
 

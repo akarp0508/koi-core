@@ -5,7 +5,7 @@ import { z } from "zod";
 import { chatInstructions } from "../src/app/agent-server-section";
 import { createKoiApp } from "../src/app/index";
 import { describeAndroidFolder } from "../src/android/platform";
-import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ChatApi, type ChatEvent, type RecordsHandle, type ToolBox, type ToolContext, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, records, setUpVault, type AgentServerApi, type ChatApi, type ChatEvent, type RecordsHandle, type ToolBox, type ToolContext, type VaultPlatform } from "../src/internals";
 
 const { KoiApp, KoiShell, useCollection, useToolBox } = createKoiApp({
   name: "tasks",

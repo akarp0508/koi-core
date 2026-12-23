@@ -2,12 +2,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, LiveRecords, RecordCollection, useRecords } from "../src/index";
+import { InMemoryFileSystem, LiveRecords, RecordCollection, useLiveRecords } from "../src/internals";
 
 const taskSchema = z.object({ title: z.string(), done: z.boolean() });
 type Task = z.infer<typeof taskSchema>;
 
-describe("useRecords", () => {
+describe("useLiveRecords", () => {
   let time: number;
   let fs: InMemoryFileSystem;
   let live: LiveRecords<Task>;
@@ -23,12 +23,12 @@ describe("useRecords", () => {
 
   test("gives the records that are loaded", async () => {
     const id = await live.create({ title: "first", done: false });
-    const { result } = renderHook(() => useRecords(live));
+    const { result } = renderHook(() => useLiveRecords(live));
     expect(result.current.records).toEqual([{ id, title: "first", done: false }]);
   });
 
   test("re-renders when another device's file changes", async () => {
-    const { result } = renderHook(() => useRecords(live));
+    const { result } = renderHook(() => useLiveRecords(live));
     expect(result.current.records).toEqual([]);
     time += 1000;
     const phone = new RecordCollection(fs, "tasks", taskSchema, { deviceId: "phone" });
@@ -39,7 +39,7 @@ describe("useRecords", () => {
   });
 
   test("create, update and remove change what the component sees", async () => {
-    const { result } = renderHook(() => useRecords(live));
+    const { result } = renderHook(() => useLiveRecords(live));
     let id = "";
     await act(async () => {
       id = await result.current.create({ title: "Buy milk", done: false });
@@ -54,7 +54,7 @@ describe("useRecords", () => {
   test("reports broken files as problems", async () => {
     await fs.writeText("tasks/devices/bad.json", "{ nope");
     await act(() => live.refresh());
-    const { result } = renderHook(() => useRecords(live));
+    const { result } = renderHook(() => useLiveRecords(live));
     expect(result.current.problems).toEqual([{ file: "tasks/devices/bad.json", reason: "not valid JSON" }]);
   });
 
@@ -62,7 +62,7 @@ describe("useRecords", () => {
     let renders = 0;
     renderHook(() => {
       renders++;
-      return useRecords(live);
+      return useLiveRecords(live);
     });
     const before = renders;
     await act(() => live.refresh());

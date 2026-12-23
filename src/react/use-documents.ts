@@ -6,7 +6,7 @@ import type { LiveDocuments } from "../core/live-documents.js";
  * The current documents of a collection (re-rendering whenever they change), plus the actions to change
  * them. Each document is `{ id, ...header fields, body }`. `live` must be started by the app.
  */
-export function useDocuments<T extends object>(live: LiveDocuments<T>) {
+export function useLiveDocuments<T extends object>(live: LiveDocuments<T>) {
   const subscribe = useCallback((onChange: () => void) => live.subscribe(onChange), [live]);
   const snapshot: LoadedDocuments<T> = useSyncExternalStore(subscribe, () => live.getSnapshot());
 

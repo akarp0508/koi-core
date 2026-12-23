@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { DeviceSettings, InMemoryFileSystem, vaultLocationSchema } from "../src/index";
+import { DeviceSettings, InMemoryFileSystem, vaultLocationSchema } from "../src/internals";
 
 const schema = z.object({ theme: z.string().default("light"), width: z.number().default(800) });
 

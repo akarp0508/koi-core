@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { HybridClock, InMemoryFileSystem, RecordCollection } from "../src/index";
+import { HybridClock, InMemoryFileSystem, RecordCollection } from "../src/internals";
 
 const taskSchema = z.object({ title: z.string(), done: z.boolean().default(false) });
 

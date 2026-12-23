@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, LiveRecords, LiveSingle, RecordCollection } from "../src/index";
+import { InMemoryFileSystem, LiveRecords, LiveSingle, RecordCollection } from "../src/internals";
 
 const schema = z.object({ name: z.string().default("My board"), size: z.number().default(3) });
 type Board = z.infer<typeof schema>;

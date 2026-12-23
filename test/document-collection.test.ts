@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { DocumentCollection, InMemoryFileSystem, isValidDocumentId } from "../src/index";
+import { DocumentCollection, InMemoryFileSystem, isValidDocumentId } from "../src/internals";
 
 const schema = z.object({ title: z.string(), tags: z.array(z.string()).default([]) });
 

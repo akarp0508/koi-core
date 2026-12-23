@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { OneAtATime } from "../src/index";
+import { OneAtATime } from "../src/internals";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

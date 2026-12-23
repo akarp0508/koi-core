@@ -2,9 +2,9 @@ import { describe, expect, test, vi } from "vitest";
 import {
   AgentServer, ChatSession, InMemoryFileSystem, SingleValue, agentServerSettings, chatSettings,
   type AgentServerApi, type ChatApi, type ChatEvent, type ToolBox,
-} from "../src/index";
+} from "../src/internals";
 
-const noTools: ToolBox = { tools: [], call: async () => ({ ok: false, error: "none" }), summary: async () => undefined };
+const noTools: ToolBox = { tools: [], call: async () => ({ ok: false, error: "none" }), summary: async () => undefined, run: async () => undefined };
 
 async function setup(options: { sendFails?: string } = {}) {
   let listener: ((event: ChatEvent) => void) | undefined;

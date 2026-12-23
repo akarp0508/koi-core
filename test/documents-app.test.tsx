@@ -2,9 +2,9 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
-import { InMemoryFileSystem, Vault, createKoiApp, documents, records, setUpVault } from "../src/index";
+import { InMemoryFileSystem, Vault, createBareKoiApp, documents, records, setUpVault } from "../src/internals";
 
-const { KoiApp, useDocuments, useToolBox } = createKoiApp({
+const { KoiApp, useDocuments, useToolBox } = createBareKoiApp({
   name: "folio",
   collections: {
     notes: documents(z.object({ title: z.string(), tags: z.array(z.string()).default([]) })),

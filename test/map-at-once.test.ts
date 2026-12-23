@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { mapAtOnce } from "../src/index";
+import { mapAtOnce } from "../src/internals";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

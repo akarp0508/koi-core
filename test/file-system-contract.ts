@@ -1,7 +1,7 @@
 // The rules every FileSystem must follow. Each implementation's test file calls
 // this with a function that makes a fresh, empty file system.
 import { describe, expect, test } from "vitest";
-import { FileNotFoundError, type FileSystem } from "../src/index";
+import { FileNotFoundError, type FileSystem } from "../src/internals";
 
 export function fileSystemContract(name: string, create: () => Promise<FileSystem>) {
   describe(`${name} follows the FileSystem contract`, () => {

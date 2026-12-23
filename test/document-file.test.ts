@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatDocument, parseDocument } from "../src/index";
+import { formatDocument, parseDocument } from "../src/internals";
 
 describe("parseDocument", () => {
   test("splits the header fields from the body, which is kept exactly", () => {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   ApprovalQueue, InMemoryFileSystem, LiveRecords, RecordCollection, buildToolBox, guardTools, records,
   type LiveCollections, type ToolBox,
-} from "../src/index";
+} from "../src/internals";
 
 describe("ApprovalQueue", () => {
   beforeEach(() => vi.useFakeTimers());

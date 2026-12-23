@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { createKoiApp } from "../src/react/create-koi-app";
-import { records, single, undoStepsOfLines, type RecordsHandle, type ToolContext } from "../src/index";
+import { createBareKoiApp } from "../src/react/create-koi-app";
+import { records, single, undoStepsOfLines, type RecordsHandle, type ToolContext } from "../src/internals";
 import { testApp, type TestApp } from "../src/testing/index";
 
 const collections = {
   cards: records(z.object({ title: z.string(), columnId: z.string(), notes: z.string().optional() })),
   view: single(z.object({ compact: z.boolean().default(false) })),
 };
-const app = createKoiApp({
+const app = createBareKoiApp({
   name: "board",
   collections,
   tools: {
@@ -121,7 +121,7 @@ describe("undo of AI changes", () => {
   });
 
   test("an app that only reads gets no undo_last", async () => {
-    const reader = createKoiApp({ name: "reader", collections, tools: {} });
+    const reader = createBareKoiApp({ name: "reader", collections, tools: {} });
     expect((await testApp(reader)).tools.tools.map((tool) => tool.name)).not.toContain("undo_last");
   });
 });

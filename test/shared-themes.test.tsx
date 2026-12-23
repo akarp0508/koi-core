@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
 import { createKoiApp } from "../src/app/index";
-import { InMemoryFileSystem, LiveThemes, records, setUpVault, type VaultPlatform } from "../src/index";
+import { InMemoryFileSystem, LiveThemes, records, setUpVault, type VaultPlatform } from "../src/internals";
 
 const forest = { name: "forest", base: "dark", tokens: { "--bg": "#0f1a14", "--accent": "#5fd38d" } };
 

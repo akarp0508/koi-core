@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { HybridClock, InMemoryFileSystem, LiveSeries, series } from "../src/index";
+import { HybridClock, InMemoryFileSystem, LiveSeries, series } from "../src/internals";
 
 const priceSchema = z.object({ at: z.string(), close: z.number() });
 type Price = z.infer<typeof priceSchema>;
