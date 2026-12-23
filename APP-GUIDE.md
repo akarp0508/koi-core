@@ -22,7 +22,7 @@ Rules for working on an app made with `koi-core new`. The README of koi-core exp
 
 ## AI (only if the app passes `tools`)
 
-- Generated tools only read; `"write"` under a collection's name lets agents change it. Data with rules (e.g. moving a card) gets the app's own tools, which screens run with `useAction`. An own tool changes data only through the `collections` it is given, so its changes can be undone. `about` says in a sentence or two what the app's data is.
+- Generated tools only read; `"write"` under a collection's name lets agents change it. Data with rules (e.g. moving a card) gets the app's own tools, which screens run with `useAction` (typed by what `run` returns). Own tools in their own file are made with `toolFor<typeof collections>()`, so `collections` is typed without casts. An own tool changes data only through the `collections` it is given, so its changes can be undone. `about` says in a sentence or two what the app's data is.
 
 ## Tests
 
