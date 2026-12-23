@@ -112,6 +112,23 @@ Only what the user has agreed. Built up step by step.
 - **It saves through the collection by itself** (create, update, remove); `onSave={(values) => ...}` replaces that for apps with their own rules (e.g. a tool run with `useAction`).
 - **`RecordForm` is the same fields without the dialog,** for a settings page or a side panel.
 
+## A guide for the Claude that builds an app (#35)
+
+- **koi-core ships `APP-GUIDE.md`:** short rules for Claude (about 30 lines), separate from the README, which keeps the full explanations for people and links to it. A test checks that every entry point and option the guide names still exists, so it can't silently go stale.
+- **`koi-core new` writes a small `CLAUDE.md` that imports it:** `@node_modules/koi-core/APP-GUIDE.md`, a note to run `npm install` first if that line shows as plain text, and an empty "This app" section for the app's own notes. `npm update` brings the newest guide.
+- **What the guide says** (koi-core-only rules; personal working rules stay in each person's own config):
+  1. Layout: `src/data.ts`, `src/App.tsx`, `app-icon.svg`; `.koi/` is generated and never edited (`eject` if a Tauri file must change).
+  2. Commands: `npm run dev`, `build`, `android:*`, `npm test`.
+  3. Data: every collection declared in `data.ts` with a Zod schema (`records`, `single`, `documents`).
+  4. Order with a `position` field (`positionAt`, `sortByPosition`), never id lists in a parent.
+  5. Starting data with `seed` (fixed ids), never a first-start hook.
+  6. A changed stored shape: bump `version` and add a `migrate` step; moves between collections are one-time app code.
+  7. UI: koi-ui components and tokens inside `KoiShell`; `RecordModal` / `RecordForm` for add and edit dialogs; little custom CSS, and missing pieces are suggested for koi-ui.
+  8. AI (if used): tools read-only by default, `"write"` per collection, own tools for data with rules, `about`, `useAction` from screens.
+  9. Tests: `testApp(app)` with `t.Wrapper` and `t.approvals`, no hand-built vaults.
+  10. `data.ts` exports `app` (`export const app = createKoiApp(...)`).
+- **Existing apps** get the import line (and lose rules it then covers) when we next work on each.
+
 ## AI
 
 Agreed (all of them are decided):
