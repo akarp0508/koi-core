@@ -27,7 +27,7 @@ An app repo holds only its own code:
 
 ```
 my-app/
-  package.json        dependencies, and scripts that call koi-core
+  package.json        dependencies, scripts that call koi-core, and allowScripts (see below)
   tsconfig.json       one line: extends koi-core/tsconfig.app.json
   app-icon.svg        the source of the app's icons
   src/data.ts         its data and settings (createKoiApp)
@@ -35,6 +35,8 @@ my-app/
   src/App.test.tsx    an example test (testApp)
   CLAUDE.md           imports koi-core's guide for Claude
 ```
+
+koi-core and koi-ui come from git and are compiled by their `prepare` script when they are installed. npm will soon run such scripts only for packages the app approves, so the app's `package.json` approves these two: `"allowScripts": { "github:akarp0508/koi-core": true, "github:akarp0508/koi-ui": true }` (`koi-core new` writes it; an older app adds it).
 
 ```tsx
 // src/data.ts
