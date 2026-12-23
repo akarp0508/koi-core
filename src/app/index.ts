@@ -4,5 +4,7 @@
 export * from "./create-koi-app.js";
 export * from "./detect-platform.js";
 export * from "./koi-shell.js";
+export * from "./record-fields.js";
+export type { RecordActions, RecordFormProps, RecordModalProps } from "./record-form.js";
 export * from "./settings.js";
 export * from "./startup-screen.js";
