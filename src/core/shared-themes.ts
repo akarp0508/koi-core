@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FileNotFoundError, type FileSystem } from "./file-system.js";
 import { startPolling } from "./polling.js";
+import { Listeners } from "./listeners.js";
 
 /**
  * A theme file in the vault's shared area, `.koi-core/shared/themes/<id>.json`, for every app:
@@ -32,7 +33,7 @@ export interface LoadedThemes {
 export class LiveThemes {
   private snapshot: LoadedThemes = { themes: [], problems: [] };
   private read = new Map<string, { modified: number; result: ThemeFileData | string }>();
-  private listeners = new Set<() => void>();
+  private listeners = new Listeners();
   private stopPolling: (() => void) | undefined;
   private checking = false;
 
@@ -54,8 +55,7 @@ export class LiveThemes {
   }
 
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Reads what changed since the last check. */
@@ -110,6 +110,6 @@ export class LiveThemes {
       else snapshot.themes.push(result);
     }
     this.snapshot = snapshot;
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }

@@ -3,16 +3,7 @@ import {
 } from "tauri-plugin-android-fs-api";
 import { FileNotFoundError, type EntryKind, type FileEntry, type FileSystem } from "../core/file-system.js";
 import { OneAtATime } from "../core/one-at-a-time.js";
-
-/** "tasks/a.json" -> "tasks", "a.json" -> "" (the vault root). */
-function parentOf(path: string): string {
-  const lastSlash = path.lastIndexOf("/");
-  return lastSlash === -1 ? "" : path.slice(0, lastSlash);
-}
-
-function nameOf(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
+import { parentOf, nameOf } from "../core/paths.js";
 
 interface Known {
   uri: FsUri;

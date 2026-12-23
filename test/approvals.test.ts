@@ -162,7 +162,7 @@ describe("guardTools", () => {
   beforeEach(async () => {
     const live = new LiveRecords(new RecordCollection(new InMemoryFileSystem(), "cards", cardSchema, { deviceId: "laptop" }));
     await live.start();
-    const data: LiveCollections = { records: new Map([["cards", live]]), singles: new Map() };
+    const data: LiveCollections = { records: new Map([["cards", live]]), singles: new Map(), series: new Map(), documents: new Map() };
     queue = new ApprovalQueue();
     box = guardTools(buildToolBox(collections, { cards: "write" }, data), queue);
   });

@@ -1,5 +1,6 @@
 import { keyId, type SeriesKey } from "./series-file.js";
 import type { DocumentsHandle, LiveCollections, RecordsHandle, SeriesHandle, SingleHandle, ToolContext } from "./tools.js";
+import { Listeners } from "./listeners.js";
 
 // `any` is deliberate: which record type belongs to which name is only known per declaration.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -47,7 +48,7 @@ const withoutId = ({ id: _id, ...fields }: Fields) => fields;
 export class UndoLog {
   private steps: UndoStep[] = [];
   private nextId = 1;
-  private listeners = new Set<() => void>();
+  private listeners = new Listeners();
 
   constructor(private live: LiveCollections, private now: () => number = Date.now) {}
 
@@ -60,9 +61,9 @@ export class UndoLog {
     for (const [name, handle] of Object.entries(base.collections as Record<string, RecordsHandle<any> | SingleHandle<any>>)) {
       collections[name] = this.live.singles.has(name)
         ? recordingSingle(name, handle as SingleHandle<any>, changes)
-        : this.live.series?.has(name)
+        : this.live.series.has(name)
           ? recordingSeries(name, handle as unknown as SeriesHandle<any>, this.live.series.get(name)!.key, changes)
-          : this.live.documents?.has(name)
+          : this.live.documents.has(name)
             ? recordingDocuments(name, handle as unknown as DocumentsHandle<any>, changes)
             : recordingRecords(name, handle as RecordsHandle<any>, changes);
     }
@@ -82,8 +83,7 @@ export class UndoLog {
   }
 
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return this.listeners.add(listener);
   }
 
   /** Undoes one step and takes it off the list. */
@@ -117,7 +117,7 @@ export class UndoLog {
 
   private async undoChange(change: RecordedChange, result: UndoResult): Promise<void> {
     if (change.kind === "series") {
-      const live = this.live.series?.get(change.collection);
+      const live = this.live.series.get(change.collection);
       if (!live) return;
       const current = (await live.open(change.series)).get(change.key);
       if (!same(current, change.after)) {
@@ -130,7 +130,7 @@ export class UndoLog {
       return;
     }
     if (change.kind === "document") {
-      const documents = this.live.documents?.get(change.collection);
+      const documents = this.live.documents.get(change.collection);
       if (!documents) return;
       const current = documents.get(change.id);
       // A document is put back whole, so only if it is still exactly what the tool left.
@@ -197,7 +197,7 @@ export class UndoLog {
   }
 
   private publish(): void {
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }
 

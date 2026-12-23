@@ -17,7 +17,7 @@ async function openLive(): Promise<LiveCollections> {
   const settings = make("settings", settingsSchema);
   await cards.start();
   await settings.start();
-  return { records: new Map([["cards", cards]]), singles: new Map([["settings", new LiveSingle(settings, settingsSchema)]]) };
+  return { records: new Map([["cards", cards]]), singles: new Map([["settings", new LiveSingle(settings, settingsSchema)]]), series: new Map(), documents: new Map() };
 }
 
 const names = (box: ToolBox) => box.tools.map((tool) => tool.name).sort();
