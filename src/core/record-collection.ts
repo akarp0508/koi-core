@@ -12,6 +12,7 @@ import {
 import { FileNotFoundError, type FileSystem } from "./file-system.js";
 import { HybridClock, SEED_STAMP } from "./hybrid-clock.js";
 import { mapAtOnce } from "./map-at-once.js";
+import { checkMigrations, FIRST_VERSION, migrateEntries, type Migrations } from "./migrations.js";
 import { OneAtATime } from "./one-at-a-time.js";
 
 /** A record as the app sees it: its fields plus its id. */
@@ -42,7 +43,12 @@ export interface RecordCollectionOptions {
   clock?: HybridClock;
   /** How many device files are read at the same time when loading. Default 8. */
   readAtOnce?: number;
+  /** The data version and the steps that bring older device files up to it. Default: version 1, no steps. */
+  migrations?: Migrations;
 }
+
+/** What reading one device file gave: its records (in this app's version), or what is wrong with the whole file. */
+type DeviceFileRead = { entries: RecordEntries; recordProblems: Map<string, string> } | { problem: string };
 
 /** Turns a failed schema check into one readable line, e.g. "title: expected string". */
 export function describeIssues(error: z.ZodError): string {
@@ -69,8 +75,11 @@ export class RecordCollection<T extends object> {
   private clock: HybridClock;
   private readAtOnce: number;
   private entries: RecordEntries = new Map();
+  private migrations: Migrations;
   // Broken device files, by file name.
   private fileProblems = new Map<string, string>();
+  // Records whose migration failed, by device file name, then by id.
+  private recordProblems = new Map<string, Map<string, string>>();
   private loaded = false;
   // Whether `entries` holds something this device's file doesn't have yet.
   private unsaved = false;
@@ -84,6 +93,8 @@ export class RecordCollection<T extends object> {
     this.deviceId = options.deviceId;
     this.clock = options.clock ?? new HybridClock(options.deviceId);
     this.readAtOnce = options.readAtOnce ?? 8;
+    this.migrations = options.migrations ?? { version: FIRST_VERSION, steps: {} };
+    checkMigrations(this.migrations);
   }
 
   /** The file name of this device's own file. */
@@ -129,13 +140,17 @@ export class RecordCollection<T extends object> {
 
   /** Forgets the problem of a device file that is gone. Gives whether there was one. */
   forgetFile(name: string): boolean {
-    return this.fileProblems.delete(name);
+    const hadRecordProblems = this.recordProblems.delete(name);
+    return this.fileProblems.delete(name) || hadRecordProblems;
   }
 
   /** The present records, plus the broken device files and records. */
   snapshot(): LoadedRecords<T> {
     const result: LoadedRecords<T> = { records: [], problems: [] };
     for (const [file, reason] of this.fileProblems) result.problems.push({ file: this.pathOf(file), reason });
+    for (const [file, problems] of this.recordProblems) {
+      for (const [id, reason] of problems) result.problems.push({ file: this.pathOf(file), id, reason });
+    }
     for (const [id, entry] of this.entries) {
       if (!isPresent(entry)) continue;
       const parsed = this.schema.safeParse(valuesOf(entry));
@@ -231,7 +246,7 @@ export class RecordCollection<T extends object> {
       const path = this.pathOf(this.ownFile);
       const tempPath = `${path}.tmp`;
       try {
-        await this.fileSystem.writeText(tempPath, formatDeviceFile(this.deviceId, this.entries));
+        await this.fileSystem.writeText(tempPath, formatDeviceFile(this.deviceId, this.entries, this.migrations.version));
         await this.fileSystem.rename(tempPath, path);
       } catch (error) {
         this.unsaved = true;
@@ -264,24 +279,32 @@ export class RecordCollection<T extends object> {
   }
 
   /** Merges the result of reading one device file. Gives whether the records or problems changed. */
-  private merge(name: string, read: RecordEntries | { problem: string } | undefined): boolean {
+  private merge(name: string, read: DeviceFileRead | undefined): boolean {
     if (read === undefined) return this.forgetFile(name);
     if ("problem" in read) {
       const changed = this.fileProblems.get(name) !== read.problem;
+      this.recordProblems.delete(name);
       this.fileProblems.set(name, read.problem);
       return changed;
     }
-    const hadProblem = this.forgetFile(name);
-    const { changed, newest } = mergeEntries(this.entries, read);
+    const hadProblem = this.fileProblems.delete(name);
+    const problemsBefore = JSON.stringify([...(this.recordProblems.get(name) ?? [])]);
+    if (read.recordProblems.size > 0) this.recordProblems.set(name, read.recordProblems);
+    else this.recordProblems.delete(name);
+    const problemsChanged = JSON.stringify([...read.recordProblems]) !== problemsBefore;
+    const { changed, newest } = mergeEntries(this.entries, read.entries);
     if (newest !== undefined) this.clock.observe(newest);
     // Something new from another device: our own file should hold it too. (Our own file at load
     // is what we wrote, so merging it changes nothing.)
     if (changed && name !== this.ownFile) this.unsaved = true;
-    return changed || hadProblem;
+    return changed || hadProblem || problemsChanged;
   }
 
-  /** Reads one device file: its records, what is wrong with it, or undefined if it is gone. */
-  private async readDeviceFile(name: string): Promise<RecordEntries | { problem: string } | undefined> {
+  /**
+   * Reads one device file: its records brought up to this app's data version, what is wrong with it, or
+   * undefined if it is gone. A file from a newer version of the app is not read (this app can't know its shape).
+   */
+  private async readDeviceFile(name: string): Promise<DeviceFileRead | undefined> {
     let text: string;
     try {
       text = await this.fileSystem.readText(this.pathOf(name));
@@ -289,11 +312,19 @@ export class RecordCollection<T extends object> {
       if (error instanceof FileNotFoundError) return undefined;
       throw error;
     }
+    let content;
     try {
-      return parseDeviceFile(text);
+      content = parseDeviceFile(text);
     } catch (error) {
       return { problem: (error as Error).message };
     }
+    const { version } = this.migrations;
+    if (content.version > version) {
+      return { problem: `made by a newer version of the app (data version ${content.version}; this one has ${version}): update the app to see these changes` };
+    }
+    if (content.version === version) return { entries: content.entries, recordProblems: new Map() };
+    const migrated = migrateEntries(content.entries, content.version, this.migrations);
+    return { entries: migrated.entries, recordProblems: migrated.problems };
   }
 
   private requireLoaded(): void {

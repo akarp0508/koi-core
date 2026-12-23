@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { RESERVED_DOCUMENT_FIELDS } from "./document-collection.js";
+import { checkMigrations, FIRST_VERSION, type MigrationStep, type Migrations } from "./migrations.js";
 
 // `any` below is deliberate: a record type is only known per declaration, and the helper
 // types at the bottom pull it back out again.
@@ -13,12 +14,35 @@ export interface RecordsDefinition<T extends object> {
   readAtOnce?: number;
   /** Starting records by fixed id, created at start for any this vault has never had (see `records`). */
   seed?: Record<string, T>;
+  /** The data version and the steps from older versions (see `records`). */
+  migrations?: Migrations;
+}
+
+/**
+ * How a collection's stored shape changed between app versions: `version` (default 1) and a `migrate` step
+ * for each version from 2 up, turning a record of the version before into its own, e.g.
+ * `{ version: 2, migrate: { 2: (old) => ({ name: old.title, color: "grey" }) } }`.
+ * Files written by an older version are migrated when read; one written by a newer version is skipped,
+ * with a problem saying to update the app.
+ */
+export interface VersionOptions {
+  version?: number;
+  migrate?: Record<number, MigrationStep>;
+}
+
+/** The checked migrations of a declaration, or undefined for one that declares no version. */
+function migrationsOf(options: VersionOptions): Migrations | undefined {
+  if (options.version === undefined && options.migrate === undefined) return undefined;
+  const migrations = { version: options.version ?? FIRST_VERSION, steps: options.migrate ?? {} };
+  checkMigrations(migrations);
+  return migrations;
 }
 
 /** Exactly one value, stored per device like a collection with one record, in `<app>/<name>/devices/`. */
 export interface SingleDefinition<T extends object> {
   kind: "single";
   schema: z.ZodType<T>;
+  migrations?: Migrations;
 }
 
 /** Markdown documents, one file each in `<app>/<name>/`; the schema describes the header fields. */
@@ -36,17 +60,22 @@ export type CollectionDefinition = RecordsDefinition<any> | SingleDefinition<any
  * At every start the ones this vault has never had are created, so a later version of the app can add more.
  * Two devices that start before they have synced write the same records, which merge instead of doubling,
  * and a seed the user deleted stays deleted (it is older than any real change, so it never wins).
+ *
+ * `version` and `migrate` describe changes to the stored shape between app versions (see `VersionOptions`).
  */
 export function records<T extends object>(
   schema: z.ZodType<T>,
-  options: { readAtOnce?: number; seed?: Record<string, T> } = {},
+  options: { readAtOnce?: number; seed?: Record<string, T> } & VersionOptions = {},
 ): RecordsDefinition<T> {
-  return { kind: "records", schema, readAtOnce: options.readAtOnce, seed: options.seed };
+  return { kind: "records", schema, readAtOnce: options.readAtOnce, seed: options.seed, migrations: migrationsOf(options) };
 }
 
-/** Declares exactly one value, e.g. `board: single(z.object({ name: z.string().default("My board") }))`. */
-export function single<T extends object>(schema: z.ZodType<T>): SingleDefinition<T> {
-  return { kind: "single", schema };
+/**
+ * Declares exactly one value, e.g. `board: single(z.object({ name: z.string().default("My board") }))`.
+ * `version` and `migrate` work as for `records`.
+ */
+export function single<T extends object>(schema: z.ZodType<T>, options: VersionOptions = {}): SingleDefinition<T> {
+  return { kind: "single", schema, migrations: migrationsOf(options) };
 }
 
 /**
