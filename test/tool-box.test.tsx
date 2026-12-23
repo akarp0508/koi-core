@@ -44,3 +44,55 @@ test("the app's tools are available inside KoiApp once the data is loaded, and a
   });
   expect(await box!.call("count_cards", {})).toEqual({ ok: true, text: "1" });
 });
+
+const { KoiApp: ActionApp, useAction, useToolBox: useActionToolBox } = createKoiApp({
+  name: "actions",
+  collections: { cards: records(cardSchema) },
+  tools: {
+    add_card: {
+      description: "Add a card.",
+      input: z.object({ title: z.string().min(1) }),
+      run: async ({ title }, context) => ({ id: await context.collections.cards.create({ title }), title }),
+    },
+    cards: false,
+  },
+});
+
+test("useAction runs the app's own tool from a screen: checked like an agent's call, but with no approval", async () => {
+  const fs = new InMemoryFileSystem();
+  await setUpVault(fs);
+  const vault = await Vault.open(fs);
+  const queue = new ApprovalQueue();
+
+  let add: ((input: { title: string }) => Promise<unknown>) | undefined;
+  let box: ToolBox | undefined;
+  function Screen() {
+    add = useAction("add_card");
+    box = useActionToolBox();
+    // The names and inputs are checked by the compiler:
+    // @ts-expect-error no such action
+    useAction("nope");
+    // @ts-expect-error a generated tool is not one of the app's own actions
+    useAction("cards_list");
+    // @ts-expect-error the input must match the tool's
+    add({ title: 1 }).catch(() => {}); // never runs for real: only the compiler looks at it
+    return null;
+  }
+  await act(async () => {
+    render(<ActionApp vault={vault} deviceId="laptop" approvals={queue}><Screen /></ActionApp>);
+  });
+
+  const created = (await add!({ title: "From a screen" })) as { id: string; title: string };
+  expect(created.title).toBe("From a screen");
+  expect(queue.getSnapshot()).toEqual([]); // nobody was asked
+
+  await expect(add!({ title: "" })).rejects.toThrow("title");
+  // An agent calling the same tool still waits for approval.
+  let agentCall: Promise<unknown> | undefined;
+  await act(async () => {
+    agentCall = box!.call("add_card", { title: "From an agent" });
+    await vi.waitFor(() => expect(queue.getSnapshot()).toHaveLength(1));
+    queue.answer(queue.getSnapshot()[0].id, true);
+    expect(await agentCall).toMatchObject({ ok: true });
+  });
+});

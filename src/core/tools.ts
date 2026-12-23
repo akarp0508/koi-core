@@ -58,6 +58,12 @@ export interface ToolDefinition<I = any, C = any> {
  */
 export type ToolsConfig<C = any> = Record<string, ToolDefinition<any, C> | false | "write">;
 
+/** The names of the app's own tool definitions in a tools config (not `false` or `"write"` entries). */
+export type ActionNames<T> = { [K in keyof T]: T[K] extends ToolDefinition<any, any> ? K : never }[keyof T] & string;
+
+/** What an app's own tool takes as input. */
+export type ActionInput<D> = D extends ToolDefinition<infer I, any> ? I : never;
+
 export type ToolResult = { ok: true; text: string } | { ok: false; error: string };
 
 /** A tool ready to be offered to an agent. */
@@ -73,6 +79,11 @@ export interface Tool {
   summary(input: unknown): Promise<string | undefined>;
   /** Checks the input, runs the tool and returns its result as JSON text, or what went wrong. */
   call(input: unknown): Promise<ToolResult>;
+  /**
+   * For the app's own screens: checks the input and runs the tool like `call`, but gives the value itself and
+   * throws when something is wrong. Asks for no approval (not even through `guardTools`): never offer it to agents.
+   */
+  run(input: unknown): Promise<unknown>;
 }
 
 /** The tools of an app. */
@@ -80,6 +91,8 @@ export interface ToolBox {
   tools: Tool[];
   call(name: string, input: unknown): Promise<ToolResult>;
   summary(name: string, input: unknown): Promise<string | undefined>;
+  /** `Tool.run` by name. Throws for an unknown name. */
+  run(name: string, input: unknown): Promise<unknown>;
 }
 
 const DEFAULT_LIMIT = 100;
@@ -289,14 +302,17 @@ function makeTool(name: string, definition: ToolDefinition<any, any>, context: T
       }
     },
     async call(input) {
-      const parsed = definition.input.safeParse(input ?? {});
-      if (!parsed.success) return { ok: false, error: formatIssues(parsed.error) };
       try {
-        const value = await definition.run(parsed.data, context);
+        const value = await this.run(input);
         return { ok: true, text: JSON.stringify(value ?? null, null, 2) };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
+    },
+    async run(input) {
+      const parsed = definition.input.safeParse(input ?? {});
+      if (!parsed.success) throw new Error(formatIssues(parsed.error));
+      return definition.run(parsed.data, context);
     },
   };
 }
@@ -339,5 +355,10 @@ export function buildToolBox<C extends Record<string, CollectionDefinition>>(
     tools,
     call: async (name, input) => (await find(name)?.call(input)) ?? { ok: false, error: `Unknown tool "${name}"` },
     summary: async (name, input) => find(name)?.summary(input),
+    run: async (name, input) => {
+      const tool = find(name);
+      if (!tool) throw new Error(`Unknown tool "${name}"`);
+      return tool.run(input);
+    },
   };
 }

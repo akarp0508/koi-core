@@ -145,5 +145,6 @@ export function guardTools(box: ToolBox, queue: ApprovalQueue): ToolBox {
       return tool ? tool.call(input) : box.call(name, input);
     },
     summary: box.summary,
+    run: box.run, // the app's own screens: the user is the one acting, so no approval
   };
 }

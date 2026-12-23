@@ -15,10 +15,14 @@ import { SETTINGS_KEY, type KoiAppSettings } from "./settings.js";
 import { StartupScreen } from "./startup-screen.js";
 import { useApprovalQueue } from "./use-approval-queue.js";
 
-export interface KoiAppConfig<C> extends KoiAppSettings {
+export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> extends KoiAppSettings {
   collections: C;
-  /** Tools for agents: switch generated ones off (`false`) or add the app's own. See `ToolsConfig`. */
-  tools?: ToolsConfig<C>;
+  /**
+   * Passing this offers the app's data to AI agents. Generated tools only read; `"write"` under a collection's name
+   * lets agents change it too, `false` switches tools off, and the app's own definitions add tools that its
+   * screens can also run with `useAction`. See `ToolsConfig`.
+   */
+  tools?: T;
   /** `false` leaves out the in-app chat (the agent server stays). Only matters for apps that pass `tools`. */
   chat?: false;
   /** What the app is, for AI agents: a sentence or two on the data (e.g. "A kanban board: columns hold cards in order"). Given to the in-app chat and to every agent that connects. */
@@ -39,7 +43,7 @@ export interface KoiAppConfig<C> extends KoiAppSettings {
  *   });
  *   // main.tsx: <KoiApp><App /></KoiApp>, and App draws <KoiShell nav={...}>{screen}</KoiShell>
  */
-export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: KoiAppConfig<C>) {
+export function createKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: KoiAppConfig<C, T>) {
   const bare = createBareKoiApp(config);
   const settings: KoiAppSettings = { name: config.name, title: config.title, id: config.id, window: config.window, ai: config.tools !== undefined, chat: config.chat };
   (globalThis as Record<string, unknown>)[SETTINGS_KEY] = settings;

@@ -1,10 +1,10 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { checkDeclaredName, type CollectionDefinition, type RecordNames, type SingleNames, type ValueOf } from "../core/collections.js";
 import { LiveRecords } from "../core/live-records.js";
 import { HybridClock } from "../core/hybrid-clock.js";
 import { LiveSingle } from "../core/live-single.js";
 import { ApprovalQueue, guardTools } from "../core/approvals.js";
-import { buildToolBox, type ToolBox, type ToolsConfig } from "../core/tools.js";
+import { buildToolBox, type ActionInput, type ActionNames, type ToolBox, type ToolsConfig } from "../core/tools.js";
 import { RecordCollection } from "../core/record-collection.js";
 import type { Vault } from "../core/vault.js";
 import { useRecords } from "./use-records.js";
@@ -36,7 +36,7 @@ interface LiveData {
  *     collections: { settings: single(...), lists: records(...), tasks: records(...) },
  *   });
  */
-export function createKoiApp<C extends Record<string, CollectionDefinition>>(config: { name: string; collections: C; tools?: ToolsConfig<C> }) {
+export function createKoiApp<C extends Record<string, CollectionDefinition>, T extends ToolsConfig<C> = Record<never, never>>(config: { name: string; collections: C; tools?: T }) {
   for (const name of Object.keys(config.collections)) checkDeclaredName(name);
 
   const DataContext = createContext<LiveData | undefined>(undefined);
@@ -114,5 +114,15 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>>(con
     return useData("useToolBox").tools;
   }
 
-  return { KoiApp, useCollection, useSingle, useToolBox };
+  /**
+   * Runs one of the app's own tools (a definition in `tools`) from a screen: the same code an agent runs,
+   * with the same input check, but asking no approval. Gives the tool's value; throws if it fails.
+   *   const moveCard = useAction("cards_move");  await moveCard({ id, columnId });
+   */
+  function useAction<K extends ActionNames<T>>(name: K): (input: ActionInput<T[K]>) => Promise<unknown> {
+    const { tools } = useData("useAction");
+    return useCallback((input) => tools.run(name, input), [tools, name]);
+  }
+
+  return { KoiApp, useCollection, useSingle, useToolBox, useAction };
 }
