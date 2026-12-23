@@ -19,6 +19,7 @@ cd my-app
 npm run dev                     # desktop
 npm run android:init            # once, for Android (needs the Android SDK)
 npm run android:dev             # on a phone connected over USB
+npm test                        # its tests (Vitest)
 ```
 
 An app repo holds only its own code:
@@ -30,6 +31,8 @@ my-app/
   app-icon.svg        the source of the app's icons
   src/data.ts         its data and settings (createKoiApp)
   src/App.tsx         its screens (export App)
+  src/App.test.tsx    an example test (testApp)
+  CLAUDE.md           imports koi-core's guide for Claude
 ```
 
 ```tsx
