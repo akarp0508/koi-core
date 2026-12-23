@@ -63,9 +63,8 @@ export interface ToolContext<C = Record<string, CollectionDefinition>> {
   };
 }
 
-/** A tool an app defines itself (not tied to a collection). */
 /**
- * One of the app's own tools. `I` is its input, `C` the app's collections (for a typed `context.collections`),
+ * A tool the app defines itself (not tied to a collection). `I` is its input, `C` the app's collections (for a typed `context.collections`),
  * `R` what `run` gives back (the result type of `useAction`). `toolFor` fills these in for the app.
  */
 export interface ToolDefinition<I = any, C = any, R = unknown> {
@@ -106,7 +105,7 @@ export type ActionNames<T> = { [K in keyof T]: T[K] extends ToolDefinition<any, 
 /** What an app's own tool takes as input. */
 export type ActionInput<D> = D extends ToolDefinition<infer I, any, any> ? I : never;
 
-/** What an app's own tool gives back (`unknown` for definitions not made with `toolFor`). */
+/** What an app's own tool gives back: what its `run` returns, awaited (`unknown` for a definition typed without `R`). */
 export type ActionResult<D> = D extends ToolDefinition<any, any, infer R> ? Awaited<R> : never;
 
 export type ToolResult = { ok: true; text: string } | { ok: false; error: string };
