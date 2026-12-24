@@ -153,7 +153,7 @@ createKoiApp({
 });
 ```
 
-- **Approval:** every tool that changes something waits for the user's answer in a dialog, in the app's window (the window is flagged if it is in the background). The user can allow one tool for the session or for good, or all tools until the app closes.
+- **Approval:** every tool that changes something waits for the user's answer in a dialog, in the app's window (the window is flagged if it is in the background). The user can allow one tool for the session or for good, or all tools until the app closes or for good (both "for good" choices stay on this device, outside the vault, until "Ask again" or "Forget remembered approvals" in the settings).
 - **Undo:** every change an agent makes through a tool's `collections` is noted, one step per tool call, until the app closes. Each chat tool line that changed data gets an Undo button, the AI settings list the recent changes (Undo, and Undo all since), and agents get an `undo_last` tool that asks first. Undo keeps any field that was changed again since, and says so. What a tool does outside `collections` can't be undone.
 - **Screens can run the same tools:** `const finish = useAction("tasks_finish")` runs an app's own tool from its screen with no approval, so a screen and an agent do exactly the same thing. It gives what the tool's `run` returns, typed.
 - **Tools in their own file:** `const tool = toolFor<typeof collections>()` (with `import type { collections } from "./data"`) makes tools whose `context.collections` is typed by the app's data: `tasks_finish: tool({ description, input, run: ({ id }, { collections }) => collections.tasks.update(id, { done: true }) })`.

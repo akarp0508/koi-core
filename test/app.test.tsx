@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { chatInstructions } from "../src/app/agent-server-section";
 import { createKoiApp } from "../src/app/index";
@@ -333,6 +333,49 @@ test("choosing 'All tools' in the approval dialog lets the next change through, 
   expect(await screen.findByText("All tools are allowed until you close the app.")).toBeTruthy();
   await click("Ask again");
   expect(screen.queryByText("All tools are allowed until you close the app.")).toBeNull();
+  await act(async () => void box!.call("tasks_create", { title: "Three" }));
+  expect(await screen.findByText("An agent wants to make a change")).toBeTruthy();
+});
+
+test("'All tools, never ask' is kept on this device across a restart, until Ask again in the settings", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  const platform = { ...fakePlatform({ vault }, "vault"), agentServer: fakeServer().api };
+  let box: ToolBox | undefined;
+  function GrabTools() {
+    box = useWriteToolBox();
+    return <p>{useWriteCollection("tasks").records.length} tasks</p>;
+  }
+  const open = () =>
+    render(
+      <WriteApp platform={platform}>
+        <WriteShell nav={null}><GrabTools /></WriteShell>
+      </WriteApp>,
+    );
+  open();
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("0 tasks");
+  await act(async () => void box!.call("tasks_create", { title: "One" }));
+  await screen.findByText("An agent wants to make a change");
+  await act(async () => screen.getByLabelText("All tools, never ask (this device)").click());
+  await click("Approve");
+  expect(await screen.findByText("1 tasks")).toBeTruthy();
+  const config = await platform.configFileSystem();
+  await vi.waitFor(async () => expect(JSON.parse(await config.readText("approvals.json")).allTools).toBe(true));
+
+  cleanup(); // close the app and start it again: the folder and the approval are remembered
+  open();
+  await screen.findByText("1 tasks");
+  await act(async () => void (await box!.call("tasks_create", { title: "Two" })));
+  expect(await screen.findByText("2 tasks")).toBeTruthy();
+  expect(screen.queryByText("An agent wants to make a change")).toBeNull();
+
+  await click("Settings");
+  expect(await screen.findByText("All tools are allowed on this device, without asking.")).toBeTruthy();
+  await click("Ask again");
+  expect(screen.queryByText("All tools are allowed on this device, without asking.")).toBeNull();
+  await vi.waitFor(async () => expect(JSON.parse(await config.readText("approvals.json")).allTools).toBe(false));
   await act(async () => void box!.call("tasks_create", { title: "Three" }));
   expect(await screen.findByText("An agent wants to make a change")).toBeTruthy();
 });

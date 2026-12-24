@@ -7,6 +7,8 @@ import type { VaultPlatform } from "../core/vault-setup.js";
 const approvalSettings = z.object({
   /** Tools the user approved "never ask again" on this device. */
   always: z.array(z.string()).default([]),
+  /** Every tool approved "never ask again" on this device. */
+  allTools: z.boolean().default(false),
 });
 
 /**
@@ -31,6 +33,8 @@ export function useApprovalQueue(platform: VaultPlatform): ApprovalQueue | undef
       const created = new ApprovalQueue({
         always: saved?.get().always,
         onAlwaysChange: (always) => void saved?.update({ always }).catch(() => {}),
+        allAlways: saved?.get().allTools,
+        onAllAlwaysChange: (allTools) => void saved?.update({ allTools }).catch(() => {}),
       });
       let waiting = 0;
       stop = created.subscribe(() => {
