@@ -72,7 +72,6 @@ export function AgentServerProvider({ platform, tools, approvals, undo, appName,
 }
 
 const groupStyle: CSSProperties = { display: "grid", gap: "var(--space-3)" };
-const groupTitleStyle: CSSProperties = { fontSize: "var(--font-m)", margin: "0 0 var(--space-1)" };
 const errorStyle: CSSProperties = { color: "var(--danger)" };
 
 /** The in-app chat, or undefined where there is none (a phone, an app without tools, `chat: false`). */
@@ -110,7 +109,6 @@ function AgentServerSection({ appName, server, approvals, undo }: { appName: str
 
   return (
     <section style={groupStyle} aria-label="AI">
-      <h3 style={groupTitleStyle}>AI</h3>
       <Checkbox
         label="Let AI agents use this app's tools"
         hint="Only on this device, only while the app is open. Changes ask for your approval. The in-app chat switches this on for itself."

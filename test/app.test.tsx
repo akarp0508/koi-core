@@ -30,11 +30,16 @@ function fakePlatform(folders: Record<string, InMemoryFileSystem>, pick: string)
 }
 
 const click = (name: string) => act(async () => screen.getByRole("button", { name }).click());
+/** Chooses a tab of the settings popup. */
+const chooseTab = (name: string) => act(async () => screen.getByRole("tab", { name, hidden: true }).click());
 
 // jsdom has no showModal/close for <dialog>.
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close")); // as a real dialog does
+  };
 });
 
 afterEach(cleanup);
@@ -89,11 +94,38 @@ test("KoiShell shows the app's name, its nav and screen, and the standard settin
   expect(await screen.findByText("0 tasks")).toBeTruthy();
   expect(screen.getByText("All tasks")).toBeTruthy();
   expect(screen.getByText("App settings")).toBeTruthy();
-  expect(screen.getByRole("region", { name: "Tasks", hidden: true }).textContent).toContain("App settings");
+  // The app's settings are the first tab, named after the app; General is the next one.
+  expect(screen.getAllByRole("tab", { hidden: true }).map((tab) => tab.textContent)).toEqual(["Tasks", "General"]);
+  expect(screen.getByRole("tabpanel", { hidden: true }).textContent).toBe("App settings");
+  await chooseTab("General");
   expect(screen.getByRole("region", { name: "General", hidden: true }).textContent).toContain("Vault folder");
   expect(screen.getByText("/home/someone/a")).toBeTruthy();
   expect(screen.getByText("Theme")).toBeTruthy();
   expect(screen.getByText(/^test-[0-9a-f]{4}$/)).toBeTruthy();
+});
+
+test("settings can be a list of tabs, shown before General, and the popup opens on the first tab again", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  render(
+    <KoiApp platform={fakePlatform({ vault }, "vault")}>
+      <KoiShell nav={null} settings={[{ label: "Prices", content: <p>Base currency</p> }, { label: "Language", content: <p>English</p> }]}>
+        <TaskCount />
+      </KoiShell>
+    </KoiApp>,
+  );
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("0 tasks");
+  await click("Settings");
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Prices", "Language", "General"]);
+  expect(screen.getByRole("tabpanel").textContent).toBe("Base currency");
+  await chooseTab("Language");
+  expect(screen.getByRole("tabpanel").textContent).toBe("English");
+
+  await click("Close");
+  await click("Settings");
+  expect(screen.getByRole("tabpanel").textContent).toBe("Base currency");
 });
 
 test("KoiShell outside KoiApp says what is wrong", () => {
@@ -198,6 +230,7 @@ test("an app with tools shows the AI settings where the platform has a server, a
   await click("Choose folder…");
   await screen.findByText("Hi");
   await click("Settings");
+  await chooseTab("AI");
   const box = await screen.findByLabelText(/Let AI agents use this app's tools/);
   expect(calls).toEqual([]); // off by default
   await act(async () => box.click());
@@ -218,7 +251,8 @@ test("without a server on the platform (a phone), or without tools, there is no 
     await click("Choose folder…");
     await screen.findByText("Hi");
     await click("Settings");
-    await screen.findByText("General");
+    await screen.findByText("Vault folder");
+    expect(screen.queryByRole("tab")).toBeNull(); // General alone: no row of tabs
     expect(screen.queryByLabelText(/Let AI agents/)).toBeNull();
     cleanup();
   }
@@ -330,6 +364,7 @@ test("choosing 'All tools' in the approval dialog lets the next change through, 
   expect(screen.queryByText("An agent wants to make a change")).toBeNull();
 
   await click("Settings");
+  await chooseTab("AI");
   expect(await screen.findByText("All tools are allowed until you close the app.")).toBeTruthy();
   await click("Ask again");
   expect(screen.queryByText("All tools are allowed until you close the app.")).toBeNull();
@@ -372,6 +407,7 @@ test("'All tools, never ask' is kept on this device across a restart, until Ask 
   expect(screen.queryByText("An agent wants to make a change")).toBeNull();
 
   await click("Settings");
+  await chooseTab("AI");
   expect(await screen.findByText("All tools are allowed on this device, without asking.")).toBeTruthy();
   await click("Ask again");
   expect(screen.queryByText("All tools are allowed on this device, without asking.")).toBeNull();
@@ -436,6 +472,7 @@ async function openUndoApp(extra: Partial<VaultPlatform> = {}) {
 test("Settings list what agents changed, and Undo puts it back", async () => {
   const server = await openUndoApp();
   await click("Settings");
+  await chooseTab("AI");
   await act(async () => (await screen.findByLabelText(/Let AI agents use this app's tools/)).click());
   const id = JSON.parse((await server.call("tasks_list", {}) as { text: string }).text).records[0].id;
   await act(async () => void (await server.call("tasks_rename", { id, title: "Final" })));

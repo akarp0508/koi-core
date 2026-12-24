@@ -1,5 +1,5 @@
-import { AppShell, Button, Chat, ConfirmDialog, Drawer, ThemePicker } from "koi-ui";
-import { createContext, useContext, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { AppShell, Button, Chat, ConfirmDialog, Drawer, Tabs, ThemePicker, type Tab } from "koi-ui";
+import { createContext, isValidElement, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useAgentServerSection, useAgentUndo, useChatSession, useUndoSteps } from "./agent-server-section.js";
 import { describeKept, describeStep, undoStepsOfLines } from "../core/undo-log.js";
 import type { ChatSession } from "../core/chat.js";
@@ -20,11 +20,20 @@ export interface ShellContextValue {
 
 export const ShellContext = createContext<ShellContextValue | undefined>(undefined);
 
+/** One tab of the app's own settings in the settings popup. */
+export interface SettingsTab {
+  label: string;
+  content: ReactNode;
+}
+
 export interface KoiShellProps {
   /** NavItem (and NavGroup) elements from koi-ui. */
   nav: ReactNode;
-  /** The app's own settings: their own group in the settings popup, above the standard ones. */
-  settings?: ReactNode;
+  /**
+   * The app's own settings, as tabs of the settings popup before koi-core's General (and AI) tabs:
+   * `[{ label: "Prices", content: <PriceSettings /> }, ...]`, or one node for a single tab named after the app.
+   */
+  settings?: ReactNode | SettingsTab[];
   /** How navigation looks on a phone: a bottom bar (default) or a drawer. */
   phoneNav?: "bar" | "drawer";
   children: ReactNode;
@@ -92,8 +101,6 @@ function ChatPanel({ session, open, onClose }: { session: ChatSession; open: boo
 }
 
 const groupStyle: CSSProperties = { display: "grid", gap: "var(--space-3)" };
-const groupTitleStyle: CSSProperties = { fontSize: "var(--font-m)", margin: "0 0 var(--space-1)" };
-const dividerStyle: CSSProperties = { border: 0, borderTop: "var(--border-width) solid var(--border)", margin: "var(--space-4) 0" };
 const labelStyle: CSSProperties = { color: "var(--muted)", fontSize: "var(--font-s)" };
 const valueStyle: CSSProperties = { fontFamily: "var(--font-mono)", wordBreak: "break-all" };
 
@@ -101,7 +108,6 @@ const valueStyle: CSSProperties = { fontFamily: "var(--font-mono)", wordBreak: "
 function StandardSettings({ context }: { context: ShellContextValue }) {
   return (
     <section style={groupStyle} aria-label="General">
-      <h3 style={groupTitleStyle}>General</h3>
       <ThemePicker theme={context.theme.theme} themes={context.theme.themes} onChange={context.theme.setTheme} />
       <div>
         <div style={labelStyle}>Vault folder</div>
@@ -116,29 +122,34 @@ function StandardSettings({ context }: { context: ShellContextValue }) {
   );
 }
 
-/** The settings popup: the app's own group (if it has settings), then the standard group. */
-function SettingsGroups({ context, own }: { context: ShellContextValue; own: ReactNode }) {
+/** Whether `settings` is a list of tabs rather than one node (which could itself be a list of elements). */
+function isTabList(settings: ReactNode | SettingsTab[]): settings is SettingsTab[] {
+  return Array.isArray(settings) && settings.length > 0 && settings.every((item) => typeof item === "object" && item !== null && !isValidElement(item) && "content" in item);
+}
+
+/**
+ * The settings popup: the app's own tabs, then General, then AI (for apps with tools). A single tab is shown
+ * without the row of tabs. It opens on the first tab every time.
+ */
+function SettingsTabs({ context, own }: { context: ShellContextValue; own: ReactNode | SettingsTab[] }) {
   const ai = useAgentServerSection(context.appName);
-  return (
-    <>
-      {own && (
-        <>
-          <section style={groupStyle} aria-label={context.appName}>
-            <h3 style={groupTitleStyle}>{context.appName}</h3>
-            {own}
-          </section>
-          <hr style={dividerStyle} />
-        </>
-      )}
-      {ai && (
-        <>
-          {ai}
-          <hr style={dividerStyle} />
-        </>
-      )}
-      <StandardSettings context={context} />
-    </>
-  );
+  const appTabs: SettingsTab[] = own === undefined || own === null || own === false ? [] : isTabList(own) ? own : [{ label: context.appName, content: own }];
+  const tabs: Tab[] = [
+    ...appTabs.map((tab, index) => ({ id: `app-${index}`, label: tab.label, content: tab.content })),
+    { id: "general", label: "General", content: <StandardSettings context={context} /> },
+    ...(ai ? [{ id: "ai", label: "AI", content: ai }] : []),
+  ];
+  const [chosen, setChosen] = useState(tabs[0].id);
+  // The popup's dialog stays mounted while closed, so go back to the first tab whenever it closes.
+  const ref = useRef<HTMLDivElement>(null);
+  const first = tabs[0].id;
+  useEffect(() => {
+    const dialog = ref.current?.closest("dialog");
+    const reset = () => setChosen(first);
+    dialog?.addEventListener("close", reset);
+    return () => dialog?.removeEventListener("close", reset);
+  }, [first]);
+  return <div ref={ref}>{tabs.length === 1 ? tabs[0].content : <Tabs label="Settings" tabs={tabs} value={chosen} onChange={setChosen} />}</div>;
 }
 
 /**
@@ -166,7 +177,7 @@ export function KoiShell({ nav, settings, phoneNav, children }: KoiShellProps) {
       name={context.appName}
       nav={nav}
       phoneNav={phoneNav}
-      settings={<SettingsGroups context={context} own={settings} />}
+      settings={<SettingsTabs context={context} own={settings} />}
     >
       {children}
       {chat && <ChatPanel session={chat} open={chatOpen} onClose={() => setChatOpen(false)} />}
