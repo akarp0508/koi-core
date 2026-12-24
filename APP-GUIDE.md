@@ -18,6 +18,7 @@ Rules for working on an app made with `koi-core new`. The README of koi-core exp
 ## Screens
 
 - Use koi-ui components and tokens inside `KoiShell`, with as little custom CSS as possible. If koi-ui lacks something, suggest adding it to koi-ui instead of building it in the app.
+- The app's settings go in the shell's settings popup, not on a screen of their own: `<KoiShell settings={[{ label: "Prices", content: <PriceSettings /> }]}>` (tabs, before koi-core's General and AI tabs), or one node for a single tab named after the app.
 - Add and edit dialogs are `RecordModal` (`fields` for labels, long text, choices and hidden fields; `initial` for starting values; hidden fields start empty like boxes). `onSave` can be a `useAction` call as is. `RecordForm` gives the same boxes without a dialog.
 
 ## Websites
