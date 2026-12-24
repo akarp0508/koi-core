@@ -53,6 +53,7 @@ function ApprovalDialog({ queue }: { queue: ApprovalQueue }) {
           { value: "session", label: "This tool, until I close the app" },
           { value: "all", label: "All tools, until I close the app", hint: "Includes deleting things" },
           { value: "always", label: "This tool, never ask (this device)" },
+          { value: "all-always", label: "All tools, never ask (this device)", hint: "Includes deleting things" },
         ],
       }}
       onConfirm={(choice) => queue.answer(request.id, true, choice)}

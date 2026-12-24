@@ -121,6 +121,37 @@ describe("ApprovalQueue", () => {
     expect(queue.isAllowingAll()).toBe(false);
   });
 
+  test("'all-always' approves every tool, is reported to the app to save, and a new queue starts with it", async () => {
+    const saved: boolean[] = [];
+    const queue = new ApprovalQueue({ onAllAlwaysChange: (on) => saved.push(on) });
+    const first = queue.request("a", {}, undefined);
+    const other = queue.request("b", {}, undefined);
+    queue.answer(1, true, "all-always");
+    expect(await first).toEqual({ approved: true });
+    expect(await other).toEqual({ approved: true });
+    expect(saved).toEqual([true]);
+    expect(queue.isAllowingAll()).toBe(true);
+    expect(queue.isAllowingAllForGood()).toBe(true);
+
+    const later = new ApprovalQueue({ allAlways: true, onAllAlwaysChange: (on) => saved.push(on) });
+    expect(await later.request("c", {}, undefined)).toEqual({ approved: true });
+    later.stopAllowingAll(); // "Ask again" in the settings
+    expect(saved).toEqual([true, false]);
+    expect(later.isAllowingAll()).toBe(false);
+    const asked = later.request("c", {}, undefined);
+    expect(later.getSnapshot()).toHaveLength(1);
+    later.cancelAll();
+    await asked;
+  });
+
+  test("reset also stops allowing all tools for good", async () => {
+    const saved: boolean[] = [];
+    const queue = new ApprovalQueue({ allAlways: true, onAllAlwaysChange: (on) => saved.push(on) });
+    queue.reset();
+    expect(saved).toEqual([false]);
+    expect(queue.isAllowingAll()).toBe(false);
+  });
+
   test("reset also stops allowing all tools", async () => {
     const queue = new ApprovalQueue();
     const answer = queue.request("a", {}, undefined);

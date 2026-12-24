@@ -3,9 +3,10 @@ import { Listeners } from "./listeners.js";
 
 /**
  * How long an approval lasts: just this call ("every"), this tool until the app closes ("session"), this
- * tool for good on this device ("always"), or every tool until the app closes ("all").
+ * tool for good on this device ("always"), every tool until the app closes ("all"), or every tool for good on
+ * this device ("all-always").
  */
-export type ApprovalChoice = "every" | "session" | "always" | "all";
+export type ApprovalChoice = "every" | "session" | "always" | "all" | "all-always";
 
 /** A tool call waiting for the user's answer. */
 export interface ApprovalRequest {
@@ -25,6 +26,10 @@ export interface ApprovalQueueOptions {
   always?: string[];
   /** Called with the new list whenever the "for good" names change, so the app can save them. */
   onAlwaysChange?: (names: string[]) => void;
+  /** Whether every tool was approved "for good" earlier on this device. */
+  allAlways?: boolean;
+  /** Called when "every tool for good" is switched on or off, so the app can save it. */
+  onAllAlwaysChange?: (on: boolean) => void;
 }
 
 /**
@@ -36,9 +41,11 @@ export class ApprovalQueue {
   private timeoutMs: number;
   private always: Set<string>;
   private session = new Set<string>();
-  // Every tool is approved, until the app closes (never saved).
+  // Every tool is approved: until the app closes ("all", never saved), or for good ("all-always", saved).
   private allowAll = false;
+  private allowAllAlways: boolean;
   private onAlwaysChange: ((names: string[]) => void) | undefined;
+  private onAllAlwaysChange: ((on: boolean) => void) | undefined;
   private waiting = new Map<number, { request: ApprovalRequest; settle: (answer: ApprovalAnswer) => void; timer: ReturnType<typeof setTimeout> }>();
   // Replaced (never changed in place) when something changes: React compares it by identity.
   private snapshot: ApprovalRequest[] = [];
@@ -49,11 +56,13 @@ export class ApprovalQueue {
     this.timeoutMs = options.timeoutMs ?? 5 * 60 * 1000;
     this.always = new Set(options.always);
     this.onAlwaysChange = options.onAlwaysChange;
+    this.allowAllAlways = options.allAlways ?? false;
+    this.onAllAlwaysChange = options.onAllAlwaysChange;
   }
 
   /** Waits for the user to approve the call. Approved at once if the tool was remembered. */
   request(tool: string, input: unknown, summary: string | undefined): Promise<ApprovalAnswer> {
-    if (this.allowAll || this.isRemembered(tool)) return Promise.resolve({ approved: true });
+    if (this.isAllowingAll() || this.isRemembered(tool)) return Promise.resolve({ approved: true });
     return new Promise((resolve) => {
       const request: ApprovalRequest = { id: this.nextId++, tool, summary, input };
       const settle = (answer: ApprovalAnswer) => {
@@ -75,8 +84,12 @@ export class ApprovalQueue {
     if (!approved) return entry.settle({ approved: false, reason: "rejected" });
 
     const tool = entry.request.tool;
-    if (choice === "all") {
-      this.allowAll = true;
+    if (choice === "all" || choice === "all-always") {
+      if (choice === "all") this.allowAll = true;
+      else if (!this.allowAllAlways) {
+        this.allowAllAlways = true;
+        this.onAllAlwaysChange?.(true);
+      }
       entry.settle({ approved: true });
       for (const other of [...this.waiting.values()]) other.settle({ approved: true });
       this.publish(); // the settings show that everything is allowed
@@ -108,16 +121,25 @@ export class ApprovalQueue {
     }
   }
 
-  /** Stops approving every tool; tools remembered one by one stay remembered. */
+  /** Stops approving every tool (until closing and for good); tools remembered one by one stay remembered. */
   stopAllowingAll(): void {
-    if (!this.allowAll) return;
+    if (!this.allowAll && !this.allowAllAlways) return;
     this.allowAll = false;
+    if (this.allowAllAlways) {
+      this.allowAllAlways = false;
+      this.onAllAlwaysChange?.(false);
+    }
     this.publish();
   }
 
-  /** Whether every tool is approved until the app closes ("All tools" was chosen). */
+  /** Whether every tool is approved, until the app closes or for good. */
   isAllowingAll(): boolean {
-    return this.allowAll;
+    return this.allowAll || this.allowAllAlways;
+  }
+
+  /** Whether every tool is approved for good on this device ("All tools, never ask"). */
+  isAllowingAllForGood(): boolean {
+    return this.allowAllAlways;
   }
 
   /** The tool names approved for good. */
