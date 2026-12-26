@@ -103,6 +103,37 @@ describe("RecordModal", () => {
     expect(saved).toEqual(["No position given"]);
   });
 
+  // Only a large card gets an estimate: the fields follow the size.
+  const bySize = (values: { size?: string }) => ({ ...cardFields, position: { hidden: true }, estimate: { unused: values.size !== "large" } });
+
+  test("fields can follow the values: an unused field has no box and is not saved", async () => {
+    const t = await testApp(app);
+    render(<RecordModal collection="cards" title="New card" fields={bySize} initial={{ columnId: "todo", position: "a" }} onClose={() => {}} />, { wrapper: t.Wrapper });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Big" } });
+    expect(screen.queryByLabelText("Estimate")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Size"), { target: { value: "large" } });
+    fireEvent.change(screen.getByLabelText("Estimate"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Size"), { target: { value: "small" } }); // the estimate no longer applies
+    fireEvent.click(screen.getByText("Add"));
+    await settle();
+    const [card] = t.records("cards").getSnapshot().records;
+    expect(card).toMatchObject({ title: "Big", size: "small", position: "a" });
+    expect(card.estimate).toBeUndefined();
+  });
+
+  test("an edit clears a stored value in a field that no longer applies", async () => {
+    const t = await testApp(app);
+    await t.records("cards").create({ title: "Big", description: "", columnId: "todo", estimate: 5, urgent: false, size: "large", tags: [], position: "a" });
+    const card = t.records("cards").getSnapshot().records[0];
+    render(<RecordModal collection="cards" title="Edit card" record={card} fields={bySize} onClose={() => {}} />, { wrapper: t.Wrapper });
+    fireEvent.change(screen.getByLabelText("Size"), { target: { value: "small" } });
+    fireEvent.click(screen.getByText("Close"));
+    await settle();
+    const [saved] = t.records("cards").getSnapshot().records;
+    expect(saved.size).toBe("small");
+    expect(saved.estimate).toBeUndefined();
+  });
+
   test("Enter in a box adds the record", async () => {
     const t = await testApp(app);
     render(<RecordModal collection="cards" title="New card" fields={cardFields} initial={{ columnId: "todo", position: "a" }} onClose={() => {}} />, { wrapper: t.Wrapper });
