@@ -142,8 +142,19 @@ const DEV_CSP = {
   "connect-src": "'self' ipc: http://ipc.localhost ws: http:",
 };
 
+/**
+ * A path in a command Tauri runs from the generated `.koi/` folder: relative to it, with forward slashes, so it
+ * needs no quotes. (On Windows Tauri runs the command through cmd, which keeps quotes as part of the path.)
+ * Only a path with a space is quoted.
+ */
+function commandPath(appDir: string, to: string): string {
+  const path = relative(join(appDir, folders("generated").web), to).replaceAll("\\", "/") || ".";
+  return /\s/.test(path) ? `"${path}"` : path;
+}
+
 function tauriConfig(settings: AppSettings, layout: Layout, cli: string, appDir: string) {
   const generated = layout === "generated";
+  const run = (mode: "dev" | "build") => `node ${commandPath(appDir, cli)} web ${mode} ${commandPath(appDir, appDir)}`;
   return {
     $schema: "https://schema.tauri.app/config/2",
     productName: settings.title,
@@ -151,8 +162,8 @@ function tauriConfig(settings: AppSettings, layout: Layout, cli: string, appDir:
     identifier: settings.id,
     build: {
       // In the generated layout koi-core runs Vite itself (with its settings), from the app's folder.
-      beforeDevCommand: generated ? `node "${cli}" web dev "${appDir}"` : "npx vite",
-      beforeBuildCommand: generated ? `node "${cli}" web build "${appDir}"` : "npx vite build",
+      beforeDevCommand: generated ? run("dev") : "npx vite",
+      beforeBuildCommand: generated ? run("build") : "npx vite build",
       devUrl: "http://localhost:1420",
       frontendDist: generated ? "../../dist" : "../dist",
     },

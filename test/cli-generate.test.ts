@@ -38,7 +38,9 @@ describe("generateFiles", () => {
     const config = JSON.parse(files.get(".koi/src-tauri/tauri.conf.json")!);
     expect(config.identifier).toBe("dev.koi.mytasks");
     expect(config.app.windows[0]).toEqual({ title: "My Tasks", width: 900, height: 720 });
-    expect(config.build.beforeDevCommand).toBe('node "/cli.mjs" web dev "/apps/my-tasks"');
+    // Relative to .koi/ (where Tauri runs it) and unquoted: Windows' cmd would keep quotes as part of the path.
+    expect(config.build.beforeDevCommand).toBe("node ../../../cli.mjs web dev ..");
+    expect(config.build.beforeBuildCommand).toBe("node ../../../cli.mjs web build ..");
     expect(config.build.frontendDist).toBe("../../dist");
     expect(config.plugins.fs.requireLiteralLeadingDot).toBe(false);
     // Built apps load only their own scripts; dev also allows Vite's inline scripts and websocket.

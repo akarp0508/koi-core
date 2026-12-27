@@ -1,4 +1,5 @@
 // koi-core's command line (the `koi-core` command). See `usage` below.
+import { resolve } from "node:path";
 import { android, build, createApp, dev, eject, prepare, web } from "./commands.js";
 
 const usage = `Usage: koi-core <command>
@@ -50,7 +51,7 @@ export async function main(argv: string[]): Promise<void> {
       // Called by Tauri before dev and build: `koi-core web dev|build <app folder>`.
       const [mode, appDir] = args;
       if ((mode !== "dev" && mode !== "build") || !appDir) throw new Error(usage);
-      return web(appDir, mode);
+      return web(resolve(appDir), mode); // given relative to .koi/, where Tauri runs it
     }
     default:
       throw new Error(usage);
