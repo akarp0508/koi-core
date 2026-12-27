@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETTINGS_KEY, type KoiAppSettings } from "../app/settings.js";
-import { androidMainActivity, completeSettings, folders, generateFiles, type AppSettings, type FileSet } from "./generate.js";
+import { androidMainActivity, completeSettings, folders, generateFiles, withReleaseSigning, type AppSettings, type FileSet } from "./generate.js";
 
 // This file is dist/cli/commands.js inside the koi-core package.
 const koiCoreRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -17,7 +17,8 @@ export async function readSettings(appDir: string): Promise<AppSettings> {
   if (!existsSync(dataFile)) throw new Error(`No src/data.ts in ${appDir}: run koi-core in the app's folder`);
   const { runnerImport } = await import("vite");
   await runnerImport(dataFile, { root: appDir, configFile: false, logLevel: "error" });
-  return completeSettings((globalThis as Record<string, unknown>)[SETTINGS_KEY] as KoiAppSettings | undefined);
+  const { version } = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { version?: string };
+  return completeSettings((globalThis as Record<string, unknown>)[SETTINGS_KEY] as KoiAppSettings | undefined, version);
 }
 
 /** Writes the files whose content changed (so Rust doesn't rebuild for nothing). Gives how many it wrote. */
@@ -72,6 +73,12 @@ function updateAndroidActivity(appDir: string): void {
   writeChangedFiles("/", new Map([[activity, androidMainActivity(packageName)]]));
 }
 
+/** Adds release signing to the generated Android project's build file (see withReleaseSigning), once it exists. */
+function updateAndroidSigning(appDir: string): void {
+  const gradle = join(appDir, folders("generated").tauri, "gen", "android", "app", "build.gradle.kts");
+  if (existsSync(gradle)) writeChangedFiles("/", new Map([[gradle, withReleaseSigning(readFileSync(gradle, "utf8"))]]));
+}
+
 /** The first file named `name` under `folder`, or undefined. */
 function findFile(folder: string, name: string): string | undefined {
   for (const entry of readdirSync(folder)) {
@@ -92,6 +99,7 @@ export async function prepare(appDir: string): Promise<AppSettings> {
   const files = generateFiles(settings, "generated", join(templateDir, "tauri"), cliPath, appDir);
   writeChangedFiles(appDir, files);
   updateAndroidActivity(appDir);
+  updateAndroidSigning(appDir);
   makeIcons(appDir);
   return settings;
 }
@@ -136,6 +144,7 @@ export async function android(appDir: string, action: "init" | "dev" | "build", 
   tauri(appDir, args);
   if (action === "init") {
     updateAndroidActivity(appDir);
+    updateAndroidSigning(appDir);
     makeIcons(appDir, true); // now also into the new Android project
   }
 }

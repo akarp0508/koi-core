@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { androidMainActivity, completeSettings, generateFiles } from "../src/cli/generate";
+import { androidMainActivity, completeSettings, generateFiles, withReleaseSigning } from "../src/cli/generate";
 
 const templateDir = join(__dirname, "..", "template", "tauri");
 
@@ -14,7 +14,13 @@ describe("completeSettings", () => {
       ai: false,
       chat: false,
       network: false,
+      version: "0.1.0",
     });
+  });
+
+  test("the version comes from the app's package.json and goes into the Tauri config", () => {
+    const files = generateFiles(completeSettings({ name: "my-tasks" }, "1.2.3"), "generated", templateDir, "/cli.mjs", "/a");
+    expect(JSON.parse(files.get(".koi/src-tauri/tauri.conf.json")!).version).toBe("1.2.3");
   });
 
   test("rejects a missing call and a bad name", () => {
@@ -115,4 +121,16 @@ test("the Android activity keeps its package, pads by the system bars and gives 
   expect(text).toContain("package dev.example.tasks\n");
   expect(text).toContain("view.setPadding(bars.left, bars.top, bars.right, bars.bottom)");
   expect(text).toContain('addJavascriptInterface(DeviceInfo(deviceName()), "koiDevice")');
+});
+
+describe("withReleaseSigning", () => {
+  const gradle = 'android {\n    buildTypes {\n        getByName("release") {}\n    }\n}\n\napply(from = file("tauri.build.gradle.kts"))\n';
+
+  test("adds a release signing config from environment variables, once", () => {
+    const signed = withReleaseSigning(gradle);
+    expect(signed.startsWith(gradle.trimEnd())).toBe(true);
+    expect(signed).toContain('System.getenv("KOI_ANDROID_KEYSTORE")');
+    expect(signed).toContain('android.buildTypes.getByName("release").signingConfig');
+    expect(withReleaseSigning(signed)).toBe(signed);
+  });
 });
