@@ -15,6 +15,8 @@ export interface AppSettings {
   /** Whether it also gets the in-app chat (only with `ai`). */
   chat: boolean;
   network: boolean;
+  /** The app's version, from its package.json: desktop bundles and the Android version follow it. */
+  version: string;
 }
 
 /**
@@ -30,7 +32,7 @@ export type FileSet = Map<string, string>;
 const NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 /** Fills in the defaults and checks the values. Throws an Error saying what is wrong. */
-export function completeSettings(settings: KoiAppSettings | undefined): AppSettings {
+export function completeSettings(settings: KoiAppSettings | undefined, version = "0.1.0"): AppSettings {
   if (!settings) throw new Error("src/data.ts doesn't call createKoiApp from koi-core/app");
   if (!NAME_PATTERN.test(settings.name)) {
     throw new Error(`"${settings.name}" can't be an app name: use lower case letters, digits and dashes, starting with a letter`);
@@ -43,6 +45,7 @@ export function completeSettings(settings: KoiAppSettings | undefined): AppSetti
     ai: settings.ai ?? false,
     chat: (settings.ai ?? false) && settings.chat !== false,
     network: settings.network ?? false,
+    version,
   };
 }
 
@@ -144,7 +147,7 @@ function tauriConfig(settings: AppSettings, layout: Layout, cli: string, appDir:
   return {
     $schema: "https://schema.tauri.app/config/2",
     productName: settings.title,
-    version: "0.1.0",
+    version: settings.version,
     identifier: settings.id,
     build: {
       // In the generated layout koi-core runs Vite itself (with its settings), from the app's folder.
@@ -205,6 +208,31 @@ function listFiles(folder: string): string[] {
  * the device's name from Settings (`window.koiDevice.name()`), the readable start of its device id.
  * `packageName` is the activity's package, from the file Tauri made.
  */
+const SIGNING_MARK = "// koi-core: release signing";
+
+/**
+ * The generated Android app/build.gradle.kts with a release signing config added once (Tauri's own file
+ * has none). It reads the keystore and its passwords from environment variables and only applies when
+ * they are set, so the key never goes in a repo and builds without it still work (unsigned release).
+ */
+export function withReleaseSigning(gradle: string): string {
+  if (gradle.includes(SIGNING_MARK)) return gradle;
+  return `${gradle.trimEnd()}
+
+${SIGNING_MARK}: KOI_ANDROID_KEYSTORE (a file), KOI_ANDROID_KEYSTORE_PASSWORD, KOI_ANDROID_KEY_ALIAS, KOI_ANDROID_KEY_PASSWORD.
+val koiKeystore: String? = System.getenv("KOI_ANDROID_KEYSTORE")
+if (koiKeystore != null) {
+    android.signingConfigs.create("koiRelease") {
+        storeFile = file(koiKeystore)
+        storePassword = System.getenv("KOI_ANDROID_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("KOI_ANDROID_KEY_ALIAS")
+        keyPassword = System.getenv("KOI_ANDROID_KEY_PASSWORD")
+    }
+    android.buildTypes.getByName("release").signingConfig = android.signingConfigs.getByName("koiRelease")
+}
+`;
+}
+
 export function androidMainActivity(packageName: string): string {
   return `// Made by koi-core on every run: changes here are overwritten.
 package ${packageName}
