@@ -10,8 +10,6 @@ A general-purpose core for Tauri + React apps on desktop (Linux, Windows, macOS)
 - **Start-up flow:** choosing, checking and setting up the vault, with screens.
 - **Error screen:** an error while loading the data, or a crash in a screen, shows a card with Try again, Restart app, Choose another folder and Start blank… (moves the app's folder aside to `<app>.broken-<date>`), never a blank window.
 
-See [docs/planning/](docs/planning/README.md) for what is decided and why.
-
 ## A new app
 
 ```sh
@@ -223,3 +221,7 @@ await t.approvals.approveNext();                    // or rejectNext(), approveA
 
 - `npm run build`: compile to `dist/`.
 - `npm test`: run the tests.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

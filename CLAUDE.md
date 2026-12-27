@@ -2,7 +2,7 @@
 
 ## Status
 
-Building piece by piece, guided by the plan in `docs/planning/`. Don't write code for a piece until its plan is agreed with the user. Only write into the docs what the user has agreed; open ideas stay in chat. Build one piece at a time.
+Building piece by piece. Agree each piece with the user before writing code (open ideas stay in chat), and build one at a time.
 
 ## Commands
 
@@ -15,7 +15,7 @@ koi-core is general purpose: keep names, docs and examples generic, not shaped a
 
 ## What it is
 
-koi-core is the data and app-plumbing layer used by several Tauri + React apps. It also offers an app's data to external AI agents as tools (MCP) and an in-app chat that runs the user's own Claude Code; there is no model or API key inside koi-core. See `README.md` and `docs/planning/`.
+koi-core is the data and app-plumbing layer used by several Tauri + React apps. It also offers an app's data to external AI agents as tools (MCP) and an in-app chat that runs the user's own Claude Code; there is no model or API key inside koi-core. See `README.md` and `APP-GUIDE.md`.
 
 ## Conventions
 
