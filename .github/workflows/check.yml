@@ -13,6 +13,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The lock file records GitHub dependencies (koi-ui) by SSH; CI has no SSH key, so fetch them over https.
+      - run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
