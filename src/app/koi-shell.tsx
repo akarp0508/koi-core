@@ -1,4 +1,6 @@
-import { AppShell, Button, Chat, ConfirmDialog, Drawer, Tabs, ThemePicker, type Tab } from "koi-ui";
+import { AppShell, Button, Chat, ConfirmDialog, Drawer, Field, Select, Tabs, ThemePicker, type Tab } from "koi-ui";
+import { LANGUAGES } from "../core/languages.js";
+import { LanguageContext, type LanguageSettings } from "./use-language-settings.js";
 import { createContext, isValidElement, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useAgentServerSection, useAgentUndo, useChatSession, useUndoSteps } from "./agent-server-section.js";
 import { describeKept, describeStep, undoStepsOfLines } from "../core/undo-log.js";
@@ -104,11 +106,40 @@ const groupStyle: CSSProperties = { display: "grid", gap: "var(--space-3)" };
 const labelStyle: CSSProperties = { color: "var(--muted)", fontSize: "var(--font-s)" };
 const valueStyle: CSSProperties = { fontFamily: "var(--font-mono)", wordBreak: "break-all" };
 
+/** The two language settings: for every koi app, and this app's own override. */
+function LanguageSettingsFields() {
+  const settings = useContext(LanguageContext);
+  if (!settings) return null;
+  const wanted = settings.override || settings.allApps;
+  const options = Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>);
+  return (
+    <>
+      <Field label="Language (all koi apps)">
+        <Select value={settings.allApps} onChange={(event) => settings.setAllApps(event.target.value)}>{options}</Select>
+      </Field>
+      <Field label="This app's language" hint={missingNote(settings, wanted)}>
+        <Select value={settings.override} onChange={(event) => settings.setOverride(event.target.value)}>
+          <option value="">Same as all apps</option>
+          {options}
+        </Select>
+      </Field>
+    </>
+  );
+}
+
+/** Says when the app has no texts in the chosen language, so it shows English. */
+function missingNote(settings: LanguageSettings, wanted: string): string | undefined {
+  if (settings.language === wanted) return undefined;
+  const name = LANGUAGES[wanted as keyof typeof LANGUAGES] ?? wanted;
+  return `This app isn't in ${name} yet, so it shows English.`;
+}
+
 /** The settings every app gets: theme, the vault folder (and switching it) and this device's name. */
 function StandardSettings({ context }: { context: ShellContextValue }) {
   return (
     <section style={groupStyle} aria-label="General">
       <ThemePicker theme={context.theme.theme} themes={context.theme.themes} onChange={context.theme.setTheme} />
+      <LanguageSettingsFields />
       <div>
         <div style={labelStyle}>Vault folder</div>
         <div style={valueStyle}>{context.folder}</div>

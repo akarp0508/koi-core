@@ -19,6 +19,9 @@ import { networkFetch } from "./network-fetch.js";
 import { ErrorCatcher, ErrorScreen } from "./error-screen.js";
 import { useApprovalQueue } from "./use-approval-queue.js";
 import { useSharedThemes } from "./use-shared-themes.js";
+import { LanguageContext, useLanguage, useLanguageSettings } from "./use-language-settings.js";
+import type { LanguageCode } from "../core/languages.js";
+import type { Vault } from "../core/vault.js";
 
 export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> extends KoiAppSettings {
   collections: C;
@@ -38,6 +41,11 @@ export interface KoiAppConfig<C, T extends ToolsConfig<C> = ToolsConfig<C>> exte
    * CORS rule would block for a plain `fetch`. Any http or https site; without it the app has no network plugin.
    */
   network?: true;
+  /**
+   * The languages the app has its texts in, from koi-core's list (`LANGUAGES`); English always counts. The
+   * screens read the one to show with `useLanguage()`: the language chosen in the settings, or English.
+   */
+  languages?: LanguageCode[];
 }
 
 
@@ -66,6 +74,12 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     return <AgentServerProvider platform={platform} tools={bare.useToolBox()} undo={bare.useUndoLog()} approvals={approvals} appName={appName} chat={config.chat !== false} about={config.about}>{children}</AgentServerProvider>;
   }
 
+  /** Keeps the language settings for the loaded app and its settings popup. */
+  function Language({ vault, deviceId, children }: { vault: Vault; deviceId: string; children: ReactNode }) {
+    const settings = useLanguageSettings(vault, config.name, deviceId, config.languages ?? []);
+    return <LanguageContext.Provider value={settings}>{children}</LanguageContext.Provider>;
+  }
+
   function Startup({ platform, fallback, children }: { platform: VaultPlatform; fallback: ReactNode; children: ReactNode }) {
     const { choose, tryAgain, confirmSetup, setUpAgain, cancel, changeFolder, ...state } = useVaultSetup(platform);
     // The theme is applied here, so the start-up screens have it too; KoiShell offers the picker.
@@ -89,31 +103,33 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
     };
     return (
       <ShellContext.Provider value={shell}>
-        <ErrorCatcher
-          key={attempt}
-          fallback={(error) => (
-            <ErrorScreen
-              appName={appName}
-              folder={state.folder}
-              error={error}
-              actions={{
-                tryAgain: () => setAttempt((count) => count + 1),
-                restart: () => location.reload(),
-                chooseFolder: () => void changeFolder(),
-                startBlank: async () => {
-                  const aside = await vault.freeAsideName(config.name);
-                  await vault.moveApp(config.name, aside);
-                  setAttempt((count) => count + 1);
-                  return aside;
-                },
-              }}
-            />
-          )}
-        >
-          <bare.KoiApp vault={vault} deviceId={state.deviceId} fallback={fallback} approvals={approvals}>
-            {config.tools ? <Agents platform={platform} approvals={approvals}>{children}</Agents> : children}
-          </bare.KoiApp>
-        </ErrorCatcher>
+        <Language vault={vault} deviceId={state.deviceId}>
+          <ErrorCatcher
+            key={attempt}
+            fallback={(error) => (
+              <ErrorScreen
+                appName={appName}
+                folder={state.folder}
+                error={error}
+                actions={{
+                  tryAgain: () => setAttempt((count) => count + 1),
+                  restart: () => location.reload(),
+                  chooseFolder: () => void changeFolder(),
+                  startBlank: async () => {
+                    const aside = await vault.freeAsideName(config.name);
+                    await vault.moveApp(config.name, aside);
+                    setAttempt((count) => count + 1);
+                    return aside;
+                  },
+                }}
+              />
+            )}
+          >
+            <bare.KoiApp vault={vault} deviceId={state.deviceId} fallback={fallback} approvals={approvals}>
+              {config.tools ? <Agents platform={platform} approvals={approvals}>{children}</Agents> : children}
+            </bare.KoiApp>
+          </ErrorCatcher>
+        </Language>
       </ShellContext.Provider>
     );
   }
@@ -173,5 +189,5 @@ export function createKoiApp<C extends Record<string, CollectionDefinition>, T e
   /** Like the web's `fetch`, but able to read other sites (needs `network: true`): `await fetch(url)`. */
   const fetch = networkFetch(appName, config.network === true);
 
-  return { ...bare, KoiApp, KoiShell, RecordModal, RecordForm, start, fetch, [APP_INTERNALS]: { ...bare[APP_INTERNALS], appName } };
+  return { ...bare, KoiApp, KoiShell, RecordModal, RecordForm, useLanguage, start, fetch, [APP_INTERNALS]: { ...bare[APP_INTERNALS], appName } };
 }

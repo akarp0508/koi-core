@@ -29,3 +29,4 @@ export * from "./series-file.js";
 export * from "./series-store.js";
 export * from "./live-series.js";
 export * from "./polling.js";
+export * from "./languages.js";
