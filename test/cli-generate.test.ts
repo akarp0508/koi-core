@@ -35,6 +35,10 @@ describe("generateFiles", () => {
     expect(config.build.beforeDevCommand).toBe('node "/cli.mjs" web dev "/apps/my-tasks"');
     expect(config.build.frontendDist).toBe("../../dist");
     expect(config.plugins.fs.requireLiteralLeadingDot).toBe(false);
+    // Built apps load only their own scripts; dev also allows Vite's inline scripts and websocket.
+    expect(config.app.security.csp["default-src"]).toBe("'self' ipc: http://ipc.localhost");
+    expect(config.app.security.csp["script-src"]).toBeUndefined();
+    expect(config.app.security.devCsp["connect-src"]).toContain("ws:");
     expect(files.get(".koi/main.tsx")).toContain('from "../src/App"');
     expect(files.get(".koi/src-tauri/Cargo.toml")).toContain('name = "my-tasks"');
     expect(files.get(".koi/src-tauri/src/main.rs")).toContain("my_tasks_lib::run()");
