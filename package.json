@@ -2,6 +2,8 @@
   "name": "koi-core",
   "version": "0.0.0",
   "description": "Data and app plumbing for Tauri + React apps.",
+  "license": "MIT",
+  "repository": "github:akarp0508/koi-core",
   "type": "module",
   "exports": {
     ".": {
@@ -45,6 +47,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "typecheck": "tsc --noEmit -p . && tsc -p tsconfig.test.json",
     "prepare": "tsc",
     "test": "vitest run"
   },

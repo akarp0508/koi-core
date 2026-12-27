@@ -223,3 +223,7 @@ await t.approvals.approveNext();                    // or rejectNext(), approveA
 
 - `npm run build`: compile to `dist/`.
 - `npm test`: run the tests.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
