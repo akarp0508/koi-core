@@ -119,6 +119,26 @@ function addNetwork(files: FileSet, tauri: string): void {
   }
 }
 
+/**
+ * What an app's window may load (its Content Security Policy): only the app's own files and Tauri's bridge to
+ * Rust (`ipc:`), so injected markup can't pull in outside scripts. Inline styles stay allowed (React's style
+ * props, koi-ui's theme files); images may also be data or blob URLs. The app's `fetch` (network: true) goes
+ * through Rust, so it needs no web address here. Tauri adds hashes for its own scripts.
+ */
+export const APP_CSP = {
+  "default-src": "'self' ipc: http://ipc.localhost",
+  "img-src": "'self' asset: http://asset.localhost data: blob:",
+  "style-src": "'self' 'unsafe-inline'",
+  "font-src": "'self' data:",
+};
+
+/** While developing, Vite's live reload also needs its inline scripts and its websocket. */
+const DEV_CSP = {
+  ...APP_CSP,
+  "script-src": "'self' 'unsafe-inline'",
+  "connect-src": "'self' ipc: http://ipc.localhost ws: http:",
+};
+
 function tauriConfig(settings: AppSettings, layout: Layout, cli: string, appDir: string) {
   const generated = layout === "generated";
   return {
@@ -135,7 +155,7 @@ function tauriConfig(settings: AppSettings, layout: Layout, cli: string, appDir:
     },
     app: {
       windows: [{ title: settings.title, width: settings.window.width, height: settings.window.height }],
-      security: { csp: null },
+      security: { csp: APP_CSP, devCsp: DEV_CSP },
     },
     bundle: {
       active: true,
