@@ -1,7 +1,7 @@
 import { Button, Checkbox, Field, Input, Modal, Select, Textarea } from "koi-ui";
 import { useState } from "react";
 import type { z } from "zod";
-import { fieldErrors, formFields, startingValues, type FieldSettings, type FieldsSettings, type FormField } from "./record-fields.js";
+import { fieldErrors, fieldsFor, formFields, startingValues, withoutUnused, type FieldSettings, type FieldsOption, type FormField } from "./record-fields.js";
 
 type Values = Record<string, unknown>;
 
@@ -9,8 +9,8 @@ export interface RecordFormProps<T> {
   /** The record's fields as they are now in the form. */
   values: Partial<T>;
   onChange: (values: Partial<T>) => void;
-  /** Labels, long text, choices and hidden fields, by field name. */
-  fields?: FieldsSettings<T>;
+  /** Labels, long text, choices and hidden fields, by field name; or a function of the values that gives them. */
+  fields?: FieldsOption<T>;
 }
 
 /**
@@ -19,8 +19,10 @@ export interface RecordFormProps<T> {
  */
 export function RecordFormView<T>({ schema, values, onChange, fields }: RecordFormProps<T> & { schema: z.ZodType }) {
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
-  const boxes = formFields(schema, fields as Record<string, never>);
-  const errors = fieldErrors(schema, values as Values);
+  const settings = fieldsFor(fields, values) as Record<string, FieldSettings | undefined>;
+  const boxes = formFields(schema, settings);
+  // Unused fields are not saved, so their values can't be wrong.
+  const errors = fieldErrors(schema, withoutUnused(values as Values, settings));
   const touch = (name: string) => setTouched((before) => (before.has(name) ? before : new Set(before).add(name)));
   const set = (name: string, value: unknown) => {
     touch(name);
@@ -77,7 +79,8 @@ export interface RecordModalProps<T> {
   title: string;
   /** The record to edit; without it the modal makes a new one. */
   record?: { id: string } & T;
-  fields?: FieldsSettings<T>;
+  /** Labels, long text, choices and hidden or unused fields; or a function of the form's values that gives them. */
+  fields?: FieldsOption<T>;
   /** Starting values of a new record (after the schema's defaults), also for fields without a box. */
   initial?: Partial<T>;
   /** How editing saves: when the modal closes, any way (default), or only with a Save button. */
@@ -96,10 +99,10 @@ export interface RecordActions<T> {
   remove: (id: string) => Promise<unknown>;
 }
 
-/** The same settings with no field hidden: for the starting values, which hidden fields need too. */
+/** The same settings with every field shown: for the starting values, which hidden and unused fields need too. */
 function unhidden(settings: Record<string, FieldSettings | undefined> = {}): Record<string, FieldSettings> {
   const all: Record<string, FieldSettings> = {};
-  for (const [name, own] of Object.entries(settings)) if (own) all[name] = { ...own, hidden: false };
+  for (const [name, own] of Object.entries(settings)) if (own) all[name] = { ...own, hidden: false, unused: false };
   return all;
 }
 
@@ -113,17 +116,20 @@ const report = (saving: unknown) => void Promise.resolve(saving).catch((error) =
 export function RecordModalView<T>({ schema, actions, title, record, fields, initial, save = "close", onSave, onDelete, onClose }: RecordModalProps<T> & { schema: z.ZodType; actions: RecordActions<T> }) {
   const [values, setValues] = useState<Values>(() => {
     // Hidden fields start empty like the others (text "", false), so they don't block Add for want of a value.
-    if (!record) return startingValues(schema, formFields(schema, unhidden(fields as Record<string, FieldSettings>)), initial as Values);
+    if (!record) return startingValues(schema, formFields(schema, unhidden(fieldsFor(fields, (initial ?? {}) as Partial<T>) as Record<string, FieldSettings>)), initial as Values);
     const { id: _id, ...stored } = record as Values;
     return stored;
   });
-  const errors = fieldErrors(schema, values);
+  // What would be saved: the values without the fields that don't apply to them now.
+  const settings = fieldsFor(fields, values as Partial<T>) as Record<string, FieldSettings | undefined>;
+  const saved = withoutUnused(values, settings);
+  const errors = fieldErrors(schema, saved);
   const valid = Object.keys(errors).length === 0;
   const form = <RecordFormView<T> schema={schema} values={values as Partial<T>} onChange={(next) => setValues(next as Values)} fields={fields} />;
 
   if (!record) {
     const add = () => {
-      const parsed = schema.safeParse(values);
+      const parsed = schema.safeParse(saved);
       if (!parsed.success) return;
       report(onSave ? onSave(parsed.data as T, parsed.data as Partial<T>) : actions.create(parsed.data as T));
       onClose();
@@ -140,10 +146,14 @@ export function RecordModalView<T>({ schema, actions, title, record, fields, ini
   }
 
   // The changed fields, leaving out any the user left wrong (those keep their stored value).
+  // A stored value in a field that no longer applies is cleared.
   const changes = (): Partial<T> => {
     const changed: Values = {};
-    for (const [name, value] of Object.entries(values)) {
+    for (const [name, value] of Object.entries(saved)) {
       if (errors[name] === undefined && JSON.stringify(value) !== JSON.stringify((record as Values)[name])) changed[name] = value;
+    }
+    for (const name of Object.keys(values)) {
+      if (settings[name]?.unused && (record as Values)[name] !== undefined) changed[name] = undefined;
     }
     return changed as Partial<T>;
   };

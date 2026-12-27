@@ -14,12 +14,34 @@ export interface FieldSettings {
   long?: boolean;
   /** Makes the field a Select with these choices, e.g. a pick from another collection. */
   options?: FieldOption[];
-  /** No box for this field. */
+  /** No box for this field; its value (e.g. from `initial`) is kept and saved. */
   hidden?: boolean;
+  /**
+   * The field doesn't apply to the record as it is now (e.g. a quantity on a deposit): no box, and its value
+   * is not saved, so a new record leaves it out and an edit clears it. Usually set from the values by a
+   * `fields` function.
+   */
+  unused?: boolean;
 }
 
 /** The field settings of a record type, by field name. */
 export type FieldsSettings<T> = { [K in keyof T]?: FieldSettings };
+
+/**
+ * A form's field settings: fixed, or worked out from the form's current values, so the fields can follow
+ * one of them, e.g. `(values) => ({ quantity: { unused: values.type !== "buy" } })`.
+ */
+export type FieldsOption<T> = FieldsSettings<T> | ((values: Partial<T>) => FieldsSettings<T>);
+
+/** The settings for these values. */
+export function fieldsFor<T>(fields: FieldsOption<T> | undefined, values: Partial<T>): FieldsSettings<T> {
+  return (typeof fields === "function" ? fields(values) : fields) ?? {};
+}
+
+/** The values without the fields the settings mark unused: what a form saves. */
+export function withoutUnused(values: Record<string, unknown>, settings: Record<string, FieldSettings | undefined>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(values).filter(([name]) => !settings[name]?.unused));
+}
 
 /** One box of a form. */
 export interface FormField {
@@ -60,7 +82,7 @@ export function formFields(schema: z.ZodType, settings: Record<string, FieldSett
   const fields: FormField[] = [];
   for (const [name, fieldSchema] of Object.entries(shape)) {
     const own = settings[name] ?? {};
-    if (own.hidden) continue;
+    if (own.hidden || own.unused) continue;
     const label = own.label ?? labelFromName(name);
     if (own.options) {
       fields.push({ name, label, kind: "choice", options: own.options });
