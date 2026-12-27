@@ -128,6 +128,48 @@ test("settings can be a list of tabs, shown before General, and the popup opens 
   expect(screen.getByRole("tabpanel").textContent).toBe("Base currency");
 });
 
+const { KoiApp: PolishApp, KoiShell: PolishShell, useLanguage } = createKoiApp({
+  name: "polish",
+  collections: {},
+  languages: ["pl"],
+});
+const { KoiApp: EnglishApp, KoiShell: EnglishShell } = createKoiApp({ name: "english", collections: {} });
+
+test("the language for all koi apps is shared through the vault, and one app can override it", async () => {
+  const vault = new InMemoryFileSystem();
+  await setUpVault(vault);
+  const platform = fakePlatform({ vault }, "vault");
+  function Shown() {
+    return <p>Shown: {useLanguage()}</p>;
+  }
+  const choose = (label: string, value: string) =>
+    act(async () => {
+      const select = screen.getByLabelText(label) as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+  render(<PolishApp platform={platform}><PolishShell nav={null}><Shown /></PolishShell></PolishApp>);
+  await screen.findByText("Choose a vault folder");
+  await click("Choose folder…");
+  await screen.findByText("Shown: en");
+  await click("Settings");
+  await choose("Language (all koi apps)", "pl");
+  expect(await screen.findByText("Shown: pl")).toBeTruthy();
+  await choose("This app's language", "en"); // only this app
+  expect(await screen.findByText("Shown: en")).toBeTruthy();
+  await choose("This app's language", "");
+  expect(await screen.findByText("Shown: pl")).toBeTruthy();
+  cleanup();
+
+  // Another app on the same vault sees the shared choice; it has no Polish, so it says so and shows English.
+  render(<EnglishApp platform={platform}><EnglishShell nav={null}><p>Hi</p></EnglishShell></EnglishApp>);
+  await screen.findByText("Hi");
+  await click("Settings");
+  await vi.waitFor(() => expect((screen.getByLabelText("Language (all koi apps)") as HTMLSelectElement).value).toBe("pl"));
+  expect(screen.getByText("This app isn't in Polski yet, so it shows English.")).toBeTruthy();
+});
+
 test("KoiShell outside KoiApp says what is wrong", () => {
   const spy = () => render(<KoiShell nav={null}>x</KoiShell>);
   expect(spy).toThrow("KoiShell must be used inside <KoiApp>");

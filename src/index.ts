@@ -11,3 +11,4 @@ export { isPosition, positionAt, positionBetween, positionsFor, sortByPosition }
 // The app's own AI tools (also run by its screens with useAction).
 export { toolFor } from "./core/tools.js";
 export type { ToolDefinition, ToolsConfig, ToolContext, RecordsHandle, SingleHandle, SeriesHandle, DocumentsHandle } from "./core/tools.js";
+export { LANGUAGES, type LanguageCode } from "./core/languages.js";
