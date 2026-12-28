@@ -169,7 +169,7 @@ A new name adds a theme to the picker; the name of an existing one (`dark`, `oce
 
 ## Record forms
 
-`RecordModal` adds or edits a record with boxes made from the collection's schema (text, number, true/false, `z.enum` choices). Labels come from the field names; exceptions are given where it's used:
+`RecordModal` adds or edits a record with boxes made from the collection's schema (text, number, true/false, `z.enum` choices, and the browser's date picker for `z.iso.date()`, which also checks the day is real). Labels come from the field names; exceptions are given where it's used:
 
 ```tsx
 export const { useCollection, RecordModal, RecordForm } = app;   // in data.ts
@@ -183,7 +183,7 @@ export const { useCollection, RecordModal, RecordForm } = app;   // in data.ts
 />
 ```
 
-Edits save on close (or with `save="button"`: Save / Cancel), only the changed, valid fields. A hidden field starts empty like a box (`""`, `false`, its default); give it a real value with `initial`. `fields` can also be a function of the form's current values, so the fields follow one of them: `fields={(values) => ({ estimate: { unused: values.size !== "large" } })}`. An `unused` field has no box and is not saved (an edit clears a stored value), unlike a `hidden` one, whose value is kept. `onSave` / `onDelete` replace saving through the collection; what they return is ignored, so a tool can be passed straight in: `onSave={({ title }) => addCard({ title })}`. `RecordForm` is the same boxes without the dialog (e.g. a single on a settings page); the app keeps and saves its values.
+Edits save on close (or with `save="button"`: Save / Cancel), only the changed, valid fields. A hidden field starts empty like a box (`""`, `false`, its default); give it a real value with `initial`. `fields` can also be a function of the form's current values, so the fields follow one of them: `fields={(values) => ({ estimate: { unused: values.size !== "large" } })}`. An `unused` field has no box and is not saved (an edit clears a stored value), unlike a `hidden` one, whose value is kept. `emptyShows` is what an empty box shows until the user changes it, e.g. the start date in an optional end date: `(values) => ({ ends: { emptyShows: values.starts } })`. `onSave` / `onDelete` replace saving through the collection; what they return is ignored, so a tool can be passed straight in: `onSave={({ title }) => addCard({ title })}`. `RecordForm` is the same boxes without the dialog (e.g. a single on a settings page); the app keeps and saves its values.
 
 ## A guide for Claude
 

@@ -48,6 +48,14 @@ describe("the boxes", () => {
     ]);
   });
 
+  test("a date field gets a date box and starts unset, not as empty text", () => {
+    const eventSchema = z.object({ title: z.string(), starts: z.iso.date(), ends: z.iso.date().optional() });
+    const fields = formFields(eventSchema);
+    expect(fields.map((field) => `${field.name}:${field.kind}`)).toEqual(["title:text", "starts:date", "ends:date"]);
+    expect(startingValues(eventSchema, fields)).toEqual({ title: "" });
+    expect(formFields(eventSchema, { ends: { emptyShows: "2027-01-15" } })[2]).toMatchObject({ kind: "date", emptyShows: "2027-01-15" });
+  });
+
   test("hidden fields get no box", () => {
     expect(formFields(cardSchema, { position: { hidden: true } }).map((field) => field.name)).not.toContain("position");
   });
