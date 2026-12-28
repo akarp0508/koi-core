@@ -22,6 +22,11 @@ export interface FieldSettings {
    * `fields` function.
    */
   unused?: boolean;
+  /**
+   * What an empty box shows, e.g. the start date in an optional end date (`(values) => ({ ends: { emptyShows: values.starts } })`).
+   * The field stays empty until the user changes it. Meant for date boxes, which can't show a placeholder.
+   */
+  emptyShows?: string;
 }
 
 /** The field settings of a record type, by field name. */
@@ -47,14 +52,16 @@ export function withoutUnused(values: Record<string, unknown>, settings: Record<
 export interface FormField {
   name: string;
   label: string;
-  kind: "text" | "long" | "number" | "boolean" | "choice";
+  kind: "text" | "long" | "date" | "number" | "boolean" | "choice";
   /** For "choice". */
   options?: FieldOption[];
+  /** Shown while the box is empty; see `FieldSettings.emptyShows`. */
+  emptyShows?: string;
 }
 
 // Minimal view of a Zod schema's inside (Zod 4's `def`), enough to tell the field kinds apart.
 interface SchemaInside {
-  def: { type: string; innerType?: SchemaInside };
+  def: { type: string; innerType?: SchemaInside; format?: string };
   options?: unknown[];
   shape?: Record<string, SchemaInside>;
 }
@@ -73,8 +80,8 @@ export function labelFromName(name: string): string {
 }
 
 /**
- * The boxes of a form for an object schema, in the schema's order: text, numbers, true/false and pick-one
- * lists (`z.enum`) get one; lists, nested objects and anything else get none, unless `options` makes them a Select.
+ * The boxes of a form for an object schema, in the schema's order: text, dates (`z.iso.date()`), numbers,
+ * true/false and pick-one lists (`z.enum`) get one; lists, nested objects and anything else get none, unless `options` makes them a Select.
  */
 export function formFields(schema: z.ZodType, settings: Record<string, FieldSettings | undefined> = {}): FormField[] {
   const shape = (schema as unknown as SchemaInside).shape;
@@ -91,7 +98,7 @@ export function formFields(schema: z.ZodType, settings: Record<string, FieldSett
     const inner = unwrap(fieldSchema);
     switch (inner.def.type) {
       case "string":
-        fields.push({ name, label, kind: own.long ? "long" : "text" });
+        fields.push({ name, label, kind: inner.def.format === "date" ? "date" : own.long ? "long" : "text", ...(own.emptyShows ? { emptyShows: own.emptyShows } : {}) });
         break;
       case "number":
         fields.push({ name, label, kind: "number" });

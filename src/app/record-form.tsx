@@ -55,11 +55,14 @@ function FieldBox({ box, value, error, onChange, onBlur }: { box: FormField; val
   if (box.kind === "boolean") {
     return <Checkbox label={box.label} checked={value === true} onChange={(event) => onChange(event.target.checked)} />;
   }
-  const text = value === undefined || value === null ? "" : String(value);
+  const text = value === undefined || value === null || value === "" ? box.emptyShows ?? "" : String(value);
   return (
     <Field label={box.label} error={error}>
       {box.kind === "long" ? (
         <Textarea rows={5} value={text} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} />
+      ) : box.kind === "date" ? (
+        // The browser's date box gives YYYY-MM-DD; empty is "no date" (undefined), so an optional date can be cleared.
+        <Input type="date" value={text} onChange={(event) => onChange(event.target.value === "" ? undefined : event.target.value)} onBlur={onBlur} />
       ) : box.kind === "number" ? (
         // An empty box is "no number" (undefined), so an optional number can be cleared.
         <Input type="number" value={text} onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))} onBlur={onBlur} />
